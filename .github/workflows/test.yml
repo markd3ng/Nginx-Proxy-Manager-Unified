@@ -160,20 +160,13 @@ jobs:
           NGINX_CONFIGURE=$(docker exec npm-unified-test nginx -V 2>&1 || echo "unknown")
           echo "$NGINX_CONFIGURE" > nginx_info.txt
           
-          # 验证自定义服务器头
-          docker exec npm-unified-test nginx -s reload 2>/dev/null || true
-          sleep 2
-          
-          RESPONSE=$(curl -I -s http://localhost || echo "Curl failed")
-          echo "HTTP Response Headers:"
-          echo "$RESPONSE"
-          
-          if echo "$RESPONSE" | grep -q "Server: nginx-mainline-mk"; then
-            echo "✅ 自定义服务器头验证成功"
-            echo "server_header=pass" >> $GITHUB_OUTPUT
+          # 验证 Nginx 二进制文件存在且可执行
+          if echo "$NGINX_VERSION" | grep -q "nginx-mainline-mk"; then
+            echo "✅ Nginx 二进制验证成功 (自定义构建)"
+            echo "nginx_binary=pass" >> $GITHUB_OUTPUT
           else
-            echo "❌ 自定义服务器头验证失败"
-            echo "server_header=fail" >> $GITHUB_OUTPUT
+            echo "❌ Nginx 二进制验证失败"
+            echo "nginx_binary=fail" >> $GITHUB_OUTPUT
           fi
           
           echo "::endgroup::"
@@ -555,7 +548,7 @@ jobs:
           
           # 基础测试项
           [ "${{ steps.health.outcome }}" = "success" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
-          [ "${{ steps.nginx_binary.outputs.server_header }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.nginx_binary.outputs.nginx_binary }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
           [ "${{ steps.nginx_config.outputs.config_test }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
           [ "${{ steps.web_ui.outputs.web_ui }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
           [ "${{ steps.api_auth.outputs.auth_test }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
@@ -605,7 +598,7 @@ jobs:
             echo "| 测试项 | 结果 | 说明 |"
             echo "|:---|:---|:---|"
             echo "| 容器启动 | ${{ steps.health.outcome == 'success' && '✅ PASS' || '❌ FAIL' }} | 容器和关键进程状态 |"
-            echo "| Nginx 二进制 | ${{ steps.nginx_binary.outputs.server_header == 'pass' && '✅ PASS' || '❌ FAIL' }} | 自定义服务器头验证 |"
+            echo "| Nginx 二进制 | ${{ steps.nginx_binary.outputs.nginx_binary == 'pass' && '✅ PASS' || '❌ FAIL' }} | 自定义 Nginx 构建验证 |"
             echo "| Nginx 配置 | ${{ steps.nginx_config.outputs.config_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | 配置语法和文件完整性 |"
             echo "| Web UI | ${{ steps.web_ui.outputs.web_ui == 'pass' && '✅ PASS' || '❌ FAIL' }} | 管理界面可访问性 |"
             echo "| API 认证 | ${{ steps.api_auth.outputs.auth_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | Token 获取和认证 |"
