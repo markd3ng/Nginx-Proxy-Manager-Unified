@@ -34,7 +34,7 @@ RUN if [ -f /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf ];
 #############
 # Stage 1: Node Modules Builder
 #############
-FROM node:22-slim AS node-builder
+FROM node:25-slim AS node-builder
 
 WORKDIR /build
 
@@ -58,7 +58,7 @@ RUN yarn install --production --frozen-lockfile --network-timeout 300000 \
 #############
 # Stage 2: Frontend Builder
 #############
-FROM node:22-slim AS frontend-builder
+FROM node:25-slim AS frontend-builder
 
 WORKDIR /build
 
