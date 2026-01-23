@@ -28,7 +28,7 @@ jobs:
       nginx_encoded_tag: ${{ steps.nginx.outputs.encoded_tag }}
       app_version: ${{ steps.app.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Get Nginx Version
         id: nginx
@@ -66,7 +66,7 @@ jobs:
           # - platform: linux/arm64
           #   arch: arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       
