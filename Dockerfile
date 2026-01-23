@@ -171,6 +171,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
 
 # Copy Nginx from downloader
 COPY --from=nginx-downloader /tmp/nginx.tar.gz /tmp/nginx.tar.gz
+RUN mkdir -p /etc/nginx/modules
 COPY --from=nginx-downloader /tmp/expected_modules.txt /etc/nginx/modules/expected_modules.txt
 RUN tar -xzf /tmp/nginx.tar.gz -C / && rm /tmp/nginx.tar.gz
 
@@ -230,5 +231,4 @@ LABEL org.label-schema.schema-version="1.0" \
     org.label-schema.name="nginx-proxy-manager-unified" \
     org.label-schema.description="Unified Docker container for Nginx Proxy Manager" \
     org.label-schema.url="https://github.com/markd3ng/nginx-proxy-manager-unified" \
-    org.label-schema.vcs-url="https://github.com/markd3ng/nginx-proxy-manager-unified.git"
-# Trigger CI
+    org.label-schema.vcs-url="https://github.com/markd3ng/nginx-proxy-manager-mono.git"
