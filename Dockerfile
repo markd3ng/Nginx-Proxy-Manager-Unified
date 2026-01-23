@@ -169,6 +169,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && npm install -g yarn \
     && ln -sf /usr/bin/python3 /usr/bin/python
 
+# Create npm user/group (required by nginx.conf)
+RUN groupadd -g 1000 npm \
+    && useradd -u 1000 -g npm -d /home/npm -m npm
+
 # Copy Nginx from downloader
 COPY --from=nginx-downloader /tmp/nginx.tar.gz /tmp/nginx.tar.gz
 RUN mkdir -p /etc/nginx/modules
