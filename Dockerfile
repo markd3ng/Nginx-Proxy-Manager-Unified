@@ -25,6 +25,12 @@ RUN git clone --depth 1 --branch ${NPM_VERSION} https://github.com/NginxProxyMan
 # 将 "error_log off;" 替换为 "error_log /dev/null;"
 RUN sed -i 's/error_log off;/error_log \/dev\/null;/g' /npm-source/backend/internal/nginx.js
 
+# 修复官方代码中可能存在的其他 nginx 配置问题
+# 修复 log_format 中 $server 变量在 http 级别不存在的问题（如果存在）
+RUN if [ -f /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf ]; then \
+        sed -i 's/\[Sent-to \$server\]/[Sent-to -]/g' /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf; \
+    fi
+
 #############
 # Stage 1: Node Modules Builder
 #############
@@ -209,6 +215,7 @@ RUN tar -xzf /tmp/nginx.tar.gz -C / && rm /tmp/nginx.tar.gz
 # Setup Nginx
 RUN ldconfig \
     && mkdir -p /etc/nginx/conf.d \
+    && mkdir -p /etc/nginx/conf.d/include \
     && mkdir -p /etc/nginx/nginx \
     && mkdir -p /run/nginx \
     && mkdir -p /tmp/nginx/body \
@@ -216,6 +223,7 @@ RUN ldconfig \
     && mkdir -p /var/lib/nginx/cache/public \
     && mkdir -p /var/lib/nginx/cache/private \
     && mkdir -p /var/log/nginx \
+    && mkdir -p /var/lib/logrotate \
     && touch /var/log/nginx/error.log \
     && touch /var/log/nginx/access.log \
     && ln -sf /usr/sbin/nginx /usr/local/bin/openresty \
@@ -251,6 +259,8 @@ COPY --from=testca /home/step/certs/root_ca.crt /etc/ssl/certs/NginxProxyManager
 
 # Set execute permissions for all scripts and cleanup dev config
 RUN find /etc/s6-overlay -name "*.sh" -exec chmod +x {} \; \
+    && find /etc/s6-overlay -name 'run' -exec chmod +x {} \; \
+    && find /etc/s6-overlay -name 'finish' -exec chmod +x {} \; \
     && chmod +x /usr/bin/common.sh \
     && chmod +x /usr/bin/check-health \
     && rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
@@ -272,6 +282,7 @@ RUN mkdir -p /data/logs \
 RUN nginx -t && openresty -V
 
 VOLUME [ "/data" ]
+HEALTHCHECK --interval=30s --timeout=3s CMD /usr/bin/check-health
 ENTRYPOINT [ "/init" ]
 
 LABEL org.label-schema.schema-version="1.0" \
