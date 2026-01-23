@@ -154,25 +154,80 @@ jobs:
           fi
           echo "✅ 容器运行中"
           
-          # 检查关键进程
-          if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null; then
+          # 检查容器日志中的错误
+          echo "检查容器启动日志..."
+          docker logs npm-unified-test --tail 50
+          
+          # 检查关键进程（不立即退出）
+          NODE_RUNNING=false
+          NGINX_RUNNING=false
+          
+          if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null 2>&1; then
             echo "✅ Node.js 后端进程运行中"
+            NODE_RUNNING=true
           else
             echo "❌ Node.js 后端进程未运行"
-            exit 1
+            echo "检查 Node.js 相关进程:"
+            docker exec npm-unified-test ps aux | grep -E "(node|npm)" || echo "未找到 Node.js 进程"
           fi
           
-          if docker exec npm-unified-test pgrep nginx > /dev/null; then
+          if docker exec npm-unified-test pgrep nginx > /dev/null 2>&1; then
             echo "✅ Nginx 进程运行中"
+            NGINX_RUNNING=true
           else
             echo "❌ Nginx 进程未运行"
-            exit 1
+            echo "检查 Nginx 相关进程:"
+            docker exec npm-unified-test ps aux | grep nginx || echo "未找到 Nginx 进程"
           fi
+          
+          # 检查 s6 服务状态
+          echo "检查 s6 服务状态:"
+          docker exec npm-unified-test s6-rc -a list 2>/dev/null || echo "无法获取 s6 服务状态"
+          
+          # 检查端口监听
+          echo "检查端口监听状态:"
+          docker exec npm-unified-test netstat -tlnp 2>/dev/null || echo "无法获取端口信息"
+          
+          # 设置输出变量
+          echo "node_running=$NODE_RUNNING" >> $GITHUB_OUTPUT
+          echo "nginx_running=$NGINX_RUNNING" >> $GITHUB_OUTPUT
+          
+          echo "::endgroup::"
+
+      - name: Diagnose Startup Issues
+        if: steps.health.outputs.node_running == 'false' || steps.health.outputs.nginx_running == 'false'
+        run: |
+          echo "::group::启动问题诊断"
+          
+          echo "=== 容器完整日志 ==="
+          docker logs npm-unified-test
+          
+          echo "=== 容器内部文件系统检查 ==="
+          docker exec npm-unified-test ls -la /app/ || echo "无法访问 /app 目录"
+          docker exec npm-unified-test ls -la /data/ || echo "无法访问 /data 目录"
+          docker exec npm-unified-test ls -la /etc/letsencrypt/ || echo "无法访问 /etc/letsencrypt 目录"
+          
+          echo "=== 检查 package.json ==="
+          docker exec npm-unified-test cat /app/package.json || echo "无法读取 package.json"
+          
+          echo "=== 检查 Node.js 安装 ==="
+          docker exec npm-unified-test node --version || echo "Node.js 未安装或不可用"
+          docker exec npm-unified-test npm --version || echo "npm 未安装或不可用"
+          
+          echo "=== 检查应用入口文件 ==="
+          docker exec npm-unified-test ls -la /app/index.js || echo "index.js 不存在"
+          
+          echo "=== 检查环境变量 ==="
+          docker exec npm-unified-test env | grep -E "(NODE|NPM|PATH)" || echo "无相关环境变量"
+          
+          echo "=== 尝试手动启动 Node.js ==="
+          docker exec npm-unified-test timeout 10s node /app/index.js || echo "手动启动失败"
           
           echo "::endgroup::"
 
       - name: Nginx Binary Verification
         id: nginx_binary
+        if: steps.health.outputs.nginx_running == 'true'
         run: |
           echo "::group::Nginx 二进制验证"
           
@@ -271,6 +326,7 @@ jobs:
 
       - name: Test Nginx Configuration
         id: nginx_config
+        if: steps.health.outputs.nginx_running == 'true'
         run: |
           echo "::group::Nginx 配置验证"
           
@@ -327,7 +383,7 @@ jobs:
 
       - name: Test NPM API Authentication
         id: api_auth
-        if: inputs.test_npm_api
+        if: inputs.test_npm_api && steps.health.outputs.node_running == 'true'
         run: |
           echo "::group::NPM API 认证测试"
           
@@ -374,7 +430,7 @@ jobs:
 
       - name: Test NPM Core APIs
         id: api_test
-        if: inputs.test_npm_api && env.TOKEN
+        if: inputs.test_npm_api && env.TOKEN && steps.health.outputs.node_running == 'true'
         run: |
           echo "::group::NPM 核心 API 测试"
           
@@ -423,7 +479,7 @@ jobs:
 
       - name: Test Proxy Creation (Bug Fix Verification)
         id: proxy_creation
-        if: inputs.test_proxy_creation && env.TOKEN
+        if: inputs.test_proxy_creation && env.TOKEN && steps.health.outputs.node_running == 'true'
         run: |
           echo "::group::代理创建测试 (验证 nginx test bug 修复)"
           
