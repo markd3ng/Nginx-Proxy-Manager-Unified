@@ -1,0 +1,705 @@
+name: Integration Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: '要测试的镜像标签'
+        default: 'main'
+        type: string
+      test_nginx_modules:
+        description: '测试 Nginx 模块完整性'
+        default: true
+        type: boolean
+      test_npm_api:
+        description: '测试 NPM API 功能'
+        default: true
+        type: boolean
+      test_proxy_creation:
+        description: '测试代理创建功能'
+        default: true
+        type: boolean
+      verbose:
+        description: '详细输出模式'
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      image_tag:
+        required: true
+        type: string
+      test_nginx_modules:
+        default: true
+        type: boolean
+      test_npm_api:
+        default: true
+        type: boolean
+      test_proxy_creation:
+        default: true
+        type: boolean
+      verbose:
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  TEST_REPORT_ISSUE: 1  # 用于存储测试报告的 Issue 编号
+
+jobs:
+  test-unified:
+    name: NPM Unified Integration Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      issues: write
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pull Image
+        run: |
+          echo "::group::拉取镜像"
+          docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
+          echo "镜像信息:"
+          docker inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }} --format='{{.Config.Labels}}'
+          echo "::endgroup::"
+
+      - name: Start Container
+        run: |
+          echo "::group::启动容器"
+          
+          # 创建必要的 volume
+          docker volume create npm-unified-test-data
+          
+          docker run -d \
+            --name npm-unified-test \
+            -p 80:80 \
+            -p 81:81 \
+            -p 443:443 \
+            -v npm-unified-test-data:/data \
+            -e INITIAL_ADMIN_EMAIL=admin@example.com \
+            -e INITIAL_ADMIN_PASSWORD=changeme123 \
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
+          
+          echo "等待容器启动..."
+          
+          # 动态等待容器就绪（最多等待 3 分钟）
+          MAX_WAIT=180
+          WAITED=0
+          while [ $WAITED -lt $MAX_WAIT ]; do
+            if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null 2>&1; then
+              echo "✅ Node.js 进程已启动 (等待了 ${WAITED}s)"
+              break
+            fi
+            echo "等待 Node.js 进程启动... (${WAITED}s/${MAX_WAIT}s)"
+            sleep 5
+            WAITED=$((WAITED + 5))
+          done
+          
+          # 等待 API 就绪
+          WAITED=0
+          while [ $WAITED -lt $MAX_WAIT ]; do
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:81/api/ 2>/dev/null | grep -q "200"; then
+              echo "✅ API 已就绪 (等待了 ${WAITED}s)"
+              break
+            fi
+            echo "等待 API 就绪... (${WAITED}s/${MAX_WAIT}s)"
+            sleep 5
+            WAITED=$((WAITED + 5))
+          done
+          
+          if [ $WAITED -ge $MAX_WAIT ]; then
+            echo "⚠️ 服务未能在 ${MAX_WAIT}s 内完全就绪"
+            docker logs npm-unified-test --tail 50
+          fi
+          
+          echo "容器状态:"
+          docker ps -a | grep npm-unified-test
+          echo "::endgroup::"
+
+      - name: Container Health Check
+        id: health
+        run: |
+          echo "::group::容器健康检查"
+          
+          # 检查容器是否运行
+          if ! docker ps | grep -q npm-unified-test; then
+            echo "❌ 容器未运行"
+            docker logs npm-unified-test
+            exit 1
+          fi
+          echo "✅ 容器运行中"
+          
+          # 检查关键进程
+          if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null; then
+            echo "✅ Node.js 后端进程运行中"
+          else
+            echo "❌ Node.js 后端进程未运行"
+            exit 1
+          fi
+          
+          if docker exec npm-unified-test pgrep nginx > /dev/null; then
+            echo "✅ Nginx 进程运行中"
+          else
+            echo "❌ Nginx 进程未运行"
+            exit 1
+          fi
+          
+          echo "::endgroup::"
+
+      - name: Nginx Binary Verification
+        id: nginx_binary
+        run: |
+          echo "::group::Nginx 二进制验证"
+          
+          # 获取 Nginx 版本信息
+          NGINX_VERSION=$(docker exec npm-unified-test nginx -v 2>&1 || echo "unknown")
+          echo "Nginx Version: $NGINX_VERSION"
+          
+          # 获取编译参数和模块信息
+          NGINX_CONFIGURE=$(docker exec npm-unified-test nginx -V 2>&1 || echo "unknown")
+          echo "$NGINX_CONFIGURE" > nginx_info.txt
+          
+          # 验证自定义服务器头
+          docker exec npm-unified-test nginx -s reload
+          sleep 2
+          
+          RESPONSE=$(curl -I -s http://localhost || echo "Curl failed")
+          echo "HTTP Response Headers:"
+          echo "$RESPONSE"
+          
+          if echo "$RESPONSE" | grep -q "Server: nginx-mainline-mk"; then
+            echo "✅ 自定义服务器头验证成功"
+            echo "server_header=pass" >> $GITHUB_OUTPUT
+          else
+            echo "❌ 自定义服务器头验证失败"
+            echo "server_header=fail" >> $GITHUB_OUTPUT
+          fi
+          
+          echo "::endgroup::"
+
+      - name: Verify Nginx Modules
+        id: verify_modules
+        if: inputs.test_nginx_modules
+        run: |
+          echo "::group::Nginx 模块完整性校验"
+          
+          # 从容器中读取期望模块列表
+          if docker exec npm-unified-test [ -f /etc/nginx/modules/expected_modules.txt ]; then
+             docker exec npm-unified-test cat /etc/nginx/modules/expected_modules.txt > expected_modules.txt
+             echo "✅ 成功获取 expected_modules.txt"
+          else
+             echo "⚠️ 镜像中未找到 expected_modules.txt，跳过模块校验"
+             echo "skip=true" >> $GITHUB_OUTPUT
+             exit 0
+          fi
+          
+          NGINX_V=$(cat nginx_info.txt)
+          PASSED=0
+          FAILED=0
+          RESULTS=""
+          
+          echo "开始校验关键模块..."
+          
+          # 定义关键模块列表
+          CRITICAL_MODULES="http_ssl_module http_v2_module http_realip_module ngx_brotli lua-nginx-module headers-more-nginx-module"
+          
+          for MODULE in $CRITICAL_MODULES; do
+            if echo "$NGINX_V" | grep -q "$MODULE"; then
+              echo "✅ $MODULE (关键模块)"
+              RESULTS="${RESULTS}| 关键模块 | $MODULE | ✅ PASS |\n"
+              ((PASSED++)) || true
+            else
+              echo "❌ $MODULE (关键模块缺失)"
+              RESULTS="${RESULTS}| 关键模块 | **$MODULE** | ❌ FAIL |\n"
+              ((FAILED++)) || true
+            fi
+          done
+          
+          # 校验所有期望模块
+          while read -r MODULE; do
+            [[ "$MODULE" =~ ^#.* ]] && continue 
+            [ -z "$MODULE" ] && continue
+            
+            MODULE=$(echo "$MODULE" | tr -d '\r')
+            
+            if echo "$NGINX_V" | grep -q "$MODULE"; then
+              echo "✅ $MODULE"
+              RESULTS="${RESULTS}| 扩展模块 | $MODULE | ✅ PASS |\n"
+              ((PASSED++)) || true
+            else
+              echo "❌ $MODULE (缺失)"
+              RESULTS="${RESULTS}| 扩展模块 | **$MODULE** | ❌ FAIL |\n"
+              ((FAILED++)) || true
+            fi
+          done < expected_modules.txt
+          
+          echo "modules_passed=$PASSED" >> $GITHUB_OUTPUT
+          echo "modules_failed=$FAILED" >> $GITHUB_OUTPUT
+          echo -e "$RESULTS" > modules_results.txt
+          
+          if [ "$FAILED" -gt 0 ]; then
+             echo "❌ 发现 $FAILED 个缺失模块！"
+             echo "failure=true" >> $GITHUB_OUTPUT
+          fi
+          
+          echo "::endgroup::"
+
+      - name: Test Nginx Configuration
+        id: nginx_config
+        run: |
+          echo "::group::Nginx 配置验证"
+          
+          # 测试配置语法
+          if docker exec npm-unified-test nginx -t 2>&1; then
+            echo "✅ Nginx 配置语法正确"
+            echo "config_test=pass" >> $GITHUB_OUTPUT
+          else
+            echo "❌ Nginx 配置语法错误"
+            echo "config_test=fail" >> $GITHUB_OUTPUT
+          fi
+          
+          # 验证关键配置文件存在
+          CONFIG_FILES="/etc/nginx/nginx.conf /etc/nginx/conf.d/production.conf /etc/nginx/conf.d/include/resolvers.conf"
+          
+          for FILE in $CONFIG_FILES; do
+            if docker exec npm-unified-test [ -f "$FILE" ]; then
+              echo "✅ 配置文件存在: $FILE"
+            else
+              echo "❌ 配置文件缺失: $FILE"
+            fi
+          done
+          
+          echo "::endgroup::"
+
+      - name: Test Web UI Accessibility
+        id: web_ui
+        run: |
+          echo "::group::Web UI 可达性测试"
+          
+          # 测试管理界面
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81 || echo "000")
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "✅ 管理界面可访问 (HTTP $HTTP_CODE)"
+            echo "web_ui=pass" >> $GITHUB_OUTPUT
+          else
+            echo "❌ 管理界面不可访问 (HTTP $HTTP_CODE)"
+            echo "web_ui=fail" >> $GITHUB_OUTPUT
+          fi
+          
+          # 测试页面内容
+          CONTENT=$(curl -s http://localhost:81 || echo "")
+          if echo "$CONTENT" | grep -qi "nginx\|proxy\|manager"; then
+            echo "✅ 页面内容包含预期关键字"
+          else
+            echo "⚠️ 页面内容可能异常"
+          fi
+          
+          # 测试默认 80 端口
+          HTTP_80_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:80 || echo "000")
+          echo "端口 80 响应: HTTP $HTTP_80_CODE"
+          
+          echo "::endgroup::"
+
+      - name: Test NPM API Authentication
+        id: api_auth
+        if: inputs.test_npm_api
+        run: |
+          echo "::group::NPM API 认证测试"
+          
+          # 测试 API 端点可达性
+          API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81/api/ || echo "000")
+          if [ "$API_CODE" != "200" ]; then
+            echo "❌ API 端点不可达 (HTTP $API_CODE)"
+            echo "auth_test=fail" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          
+          # 获取认证 Token
+          echo "测试: 获取认证 Token"
+          TOKEN_RESPONSE=$(curl -s -X POST http://localhost:81/api/tokens \
+            -H "Content-Type: application/json" \
+            -d '{"identity":"admin@example.com","secret":"changeme123"}' || echo "")
+          
+          if [ -z "$TOKEN_RESPONSE" ]; then
+             echo "❌ Token 响应为空"
+             echo "auth_test=fail" >> $GITHUB_OUTPUT
+             exit 0
+          fi
+          
+          if ! echo "$TOKEN_RESPONSE" | jq -e . >/dev/null 2>&1; then
+             echo "❌ Token 响应不是有效 JSON"
+             echo "响应内容: $TOKEN_RESPONSE"
+             echo "auth_test=fail" >> $GITHUB_OUTPUT
+             exit 0
+          fi
+          
+          TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.token // empty')
+          
+          if [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ]; then
+            echo "✅ Token 获取成功"
+            echo "TOKEN=$TOKEN" >> $GITHUB_ENV
+            echo "auth_test=pass" >> $GITHUB_OUTPUT
+          else
+            echo "❌ Token 获取失败"
+            echo "响应: $TOKEN_RESPONSE"
+            echo "auth_test=fail" >> $GITHUB_OUTPUT
+          fi
+          
+          echo "::endgroup::"
+
+      - name: Test NPM Core APIs
+        id: api_test
+        if: inputs.test_npm_api && env.TOKEN
+        run: |
+          echo "::group::NPM 核心 API 测试"
+          
+          API_PASSED=0
+          API_FAILED=0
+          RESULTS=""
+          
+          test_api() {
+            local name=$1
+            local method=$2
+            local endpoint=$3
+            local expected_code=$4
+            
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -X $method \
+              "http://localhost:81$endpoint" \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Content-Type: application/json" || echo "000")
+            
+            if [ "$CODE" = "$expected_code" ]; then
+              echo "✅ $name (HTTP $CODE)"
+              RESULTS="${RESULTS}| API | $name | ✅ PASS |\n"
+              ((API_PASSED++)) || true
+            else
+              echo "❌ $name (HTTP $CODE, 期望 $expected_code)"
+              RESULTS="${RESULTS}| API | $name | ❌ FAIL |\n"
+              ((API_FAILED++)) || true
+            fi
+          }
+          
+          # 测试核心 API 端点
+          test_api "获取用户列表" "GET" "/api/users" "200"
+          test_api "获取代理主机列表" "GET" "/api/nginx/proxy-hosts" "200"
+          test_api "获取重定向主机列表" "GET" "/api/nginx/redirection-hosts" "200"
+          test_api "获取死链主机列表" "GET" "/api/nginx/dead-hosts" "200"
+          test_api "获取流配置列表" "GET" "/api/nginx/streams" "200"
+          test_api "获取证书列表" "GET" "/api/nginx/certificates" "200"
+          test_api "获取访问列表" "GET" "/api/nginx/access-lists" "200"
+          test_api "获取审计日志" "GET" "/api/audit-log" "200"
+          test_api "获取系统设置" "GET" "/api/settings" "200"
+          
+          echo "api_passed=$API_PASSED" >> $GITHUB_OUTPUT
+          echo "api_failed=$API_FAILED" >> $GITHUB_OUTPUT
+          echo -e "$RESULTS" > api_results.txt
+          
+          echo "::endgroup::"
+
+      - name: Test Proxy Creation (Bug Fix Verification)
+        id: proxy_creation
+        if: inputs.test_proxy_creation && env.TOKEN
+        run: |
+          echo "::group::代理创建测试 (验证 nginx test bug 修复)"
+          
+          # 这是关键测试：验证我们修复的 "error_log off;" bug
+          echo "测试: 创建测试代理主机"
+          
+          PROXY_DATA='{
+            "domain_names": ["test.example.com"],
+            "forward_scheme": "http",
+            "forward_host": "httpbin.org",
+            "forward_port": 80,
+            "caching_enabled": false,
+            "block_exploits": false,
+            "allow_websocket_upgrade": false,
+            "access_list_id": 0,
+            "certificate_id": 0,
+            "ssl_forced": false,
+            "http2_support": false,
+            "hsts_enabled": false,
+            "hsts_subdomains": false
+          }'
+          
+          CREATE_RESPONSE=$(curl -s -X POST http://localhost:81/api/nginx/proxy-hosts \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$PROXY_DATA" || echo "")
+          
+          echo "创建响应: $CREATE_RESPONSE"
+          
+          if echo "$CREATE_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
+            PROXY_ID=$(echo "$CREATE_RESPONSE" | jq -r '.id')
+            echo "✅ 代理主机创建成功 (ID: $PROXY_ID)"
+            echo "proxy_creation=pass" >> $GITHUB_OUTPUT
+            
+            # 验证代理配置文件是否生成
+            if docker exec npm-unified-test [ -f "/data/nginx/proxy_host/$PROXY_ID.conf" ]; then
+              echo "✅ Nginx 配置文件已生成"
+              
+              # 测试 Nginx 配置重载
+              if docker exec npm-unified-test nginx -s reload 2>&1; then
+                echo "✅ Nginx 配置重载成功 - bug 修复验证通过！"
+              else
+                echo "❌ Nginx 配置重载失败"
+              fi
+            else
+              echo "⚠️ Nginx 配置文件未找到"
+            fi
+            
+            # 清理测试代理
+            curl -s -X DELETE "http://localhost:81/api/nginx/proxy-hosts/$PROXY_ID" \
+              -H "Authorization: Bearer $TOKEN" >/dev/null || true
+            echo "🧹 测试代理已清理"
+            
+          else
+            echo "❌ 代理主机创建失败"
+            echo "这可能表明 'error_log off;' bug 仍然存在！"
+            echo "proxy_creation=fail" >> $GITHUB_OUTPUT
+            
+            # 检查容器日志中的错误
+            echo "检查容器日志中的相关错误:"
+            docker logs npm-unified-test 2>&1 | grep -i "nginx.*error\|permission denied\|/etc/nginx/off" || echo "未发现相关错误"
+          fi
+          
+          echo "::endgroup::"
+
+      - name: Test Container Stability
+        id: stability
+        run: |
+          echo "::group::容器稳定性测试"
+          
+          # 重启容器
+          echo "重启容器..."
+          docker restart npm-unified-test
+          sleep 30
+          
+          # 检查重启后状态
+          if docker ps | grep -q npm-unified-test; then
+            echo "✅ 容器重启成功"
+            
+            # 检查服务是否恢复
+            RETRY_COUNT=0
+            MAX_RETRIES=12
+            while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
+              HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81 || echo "000")
+              if [ "$HTTP_CODE" = "200" ]; then
+                echo "✅ 服务恢复正常 (重试 $RETRY_COUNT 次)"
+                echo "stability=pass" >> $GITHUB_OUTPUT
+                break
+              fi
+              echo "等待服务恢复... (重试 $RETRY_COUNT/$MAX_RETRIES)"
+              sleep 5
+              RETRY_COUNT=$((RETRY_COUNT + 1))
+            done
+            
+            if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
+              echo "❌ 服务未在预期时间内恢复"
+              echo "stability=fail" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "❌ 容器重启失败"
+            echo "stability=fail" >> $GITHUB_OUTPUT
+          fi
+          
+          # 检查日志中的错误
+          echo "检查重启后的错误日志..."
+          ERROR_COUNT=$(docker logs npm-unified-test --since 1m 2>&1 | grep -ci "error\|fatal\|panic" || echo "0")
+          echo "发现 $ERROR_COUNT 个错误关键字"
+          
+          echo "::endgroup::"
+
+      - name: Collect Logs and Diagnostics
+        if: always()
+        run: |
+          echo "::group::收集日志和诊断信息"
+          
+          # 容器日志
+          docker logs npm-unified-test > container_logs.txt 2>&1 || echo "无法获取容器日志"
+          
+          # 系统信息
+          echo "=== 容器系统信息 ===" > diagnostics.txt
+          docker exec npm-unified-test uname -a >> diagnostics.txt 2>&1 || true
+          docker exec npm-unified-test df -h >> diagnostics.txt 2>&1 || true
+          docker exec npm-unified-test ps aux >> diagnostics.txt 2>&1 || true
+          
+          # Nginx 状态
+          echo "=== Nginx 状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test nginx -T >> diagnostics.txt 2>&1 || true
+          
+          # NPM 数据目录
+          echo "=== NPM 数据目录 ===" >> diagnostics.txt
+          docker exec npm-unified-test find /data -type f -name "*.conf" | head -10 >> diagnostics.txt 2>&1 || true
+          
+          echo "::endgroup::"
+
+      - name: Generate Comprehensive Report
+        if: always()
+        id: report
+        run: |
+          echo "::group::生成综合测试报告"
+          
+          # 计算测试结果
+          MODULES_PASSED=${{ steps.verify_modules.outputs.modules_passed || 0 }}
+          MODULES_FAILED=${{ steps.verify_modules.outputs.modules_failed || 0 }}
+          API_PASSED=${{ steps.api_test.outputs.api_passed || 0 }}
+          API_FAILED=${{ steps.api_test.outputs.api_failed || 0 }}
+          
+          TOTAL_PASSED=$((MODULES_PASSED + API_PASSED))
+          TOTAL_FAILED=$((MODULES_FAILED + API_FAILED))
+          
+          # 基础测试项
+          [ "${{ steps.health.outcome }}" = "success" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.nginx_binary.outputs.server_header }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.nginx_config.outputs.config_test }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.web_ui.outputs.web_ui }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.api_auth.outputs.auth_test }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.proxy_creation.outputs.proxy_creation }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          [ "${{ steps.stability.outputs.stability }}" = "pass" ] && ((TOTAL_PASSED++)) || ((TOTAL_FAILED++))
+          
+          TOTAL=$((TOTAL_PASSED + TOTAL_FAILED))
+          
+          if [ "$TOTAL_FAILED" -eq 0 ]; then
+            STATUS="✅ 全部通过"
+            EMOJI="🎉"
+          else
+            STATUS="❌ 存在失败"
+            EMOJI="⚠️"
+          fi
+          
+          # 生成详细报告
+          cat << EOF > test_report.md
+          # $EMOJI NPM Unified 集成测试报告
+          
+          ## 📋 测试信息
+          | 项目 | 值 |
+          |:---|:---|
+          | 镜像 | \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}\` |
+          | 测试时间 | $(date -u +"%Y-%m-%d %H:%M:%S UTC") |
+          | 运行编号 | [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |
+          | 触发者 | @${{ github.actor }} |
+          | 测试范围 | Nginx模块:${{ inputs.test_nginx_modules }}, API:${{ inputs.test_npm_api }}, 代理创建:${{ inputs.test_proxy_creation }} |
+          
+          ## 📊 测试摘要
+          | 状态 | 数量 |
+          |:---|:---|
+          | ✅ 通过 | $TOTAL_PASSED |
+          | ❌ 失败 | $TOTAL_FAILED |
+          | 📝 总计 | $TOTAL |
+          
+          **结果: $STATUS**
+          
+          ## 🔧 Nginx 信息
+          \`\`\`
+          $(head -3 nginx_info.txt 2>/dev/null | grep -E "(nginx version|built|configure)" || echo "N/A")
+          \`\`\`
+          
+          ## 📝 详细测试结果
+          
+          ### 🏗️ 基础设施测试
+          | 测试项 | 结果 | 说明 |
+          |:---|:---|:---|
+          | 容器启动 | ${{ steps.health.outcome == 'success' && '✅ PASS' || '❌ FAIL' }} | 容器和关键进程状态 |
+          | Nginx 二进制 | ${{ steps.nginx_binary.outputs.server_header == 'pass' && '✅ PASS' || '❌ FAIL' }} | 自定义服务器头验证 |
+          | Nginx 配置 | ${{ steps.nginx_config.outputs.config_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | 配置语法和文件完整性 |
+          | Web UI | ${{ steps.web_ui.outputs.web_ui == 'pass' && '✅ PASS' || '❌ FAIL' }} | 管理界面可访问性 |
+          | API 认证 | ${{ steps.api_auth.outputs.auth_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | Token 获取和认证 |
+          | 代理创建 | ${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ PASS' || '❌ FAIL' }} | **关键**: nginx test bug 修复验证 |
+          | 稳定性 | ${{ steps.stability.outputs.stability == 'pass' && '✅ PASS' || '❌ FAIL' }} | 容器重启恢复能力 |
+          
+          ### 🧩 Nginx 模块测试
+          $(cat modules_results.txt 2>/dev/null || echo "| 模块检查 | 跳过 | ⚠️ 未执行 |")
+          
+          ### 🔌 API 功能测试
+          $(cat api_results.txt 2>/dev/null || echo "| API 测试 | 跳过 | ⚠️ 未执行 |")
+          
+          ## 🚨 关键修复验证
+          
+          ### error_log off; Bug 修复状态
+          ${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ **修复成功** - 代理创建功能正常，nginx test 不再报错' || '❌ **修复失败** - 代理创建仍然存在问题' }}
+          
+          ## 📜 诊断信息
+          <details>
+          <summary>容器日志 (最后 30 行)</summary>
+          
+          \`\`\`
+          $(tail -30 container_logs.txt 2>/dev/null || echo "N/A")
+          \`\`\`
+          </details>
+          
+          <details>
+          <summary>系统诊断信息</summary>
+          
+          \`\`\`
+          $(cat diagnostics.txt 2>/dev/null || echo "N/A")
+          \`\`\`
+          </details>
+          
+          ---
+          *此报告由 NPM Unified CI/CD 自动生成 | [查看源码](https://github.com/${{ github.repository }})*
+          EOF
+          
+          echo "report_generated=true" >> $GITHUB_OUTPUT
+          
+          echo "::endgroup::"
+
+      - name: Write Job Summary
+        if: always()
+        run: cat test_report.md >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload Test Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-unified-test-report-${{ github.run_number }}
+          path: |
+            test_report.md
+            container_logs.txt
+            nginx_info.txt
+            diagnostics.txt
+            modules_results.txt
+            api_results.txt
+          retention-days: 30
+
+      - name: Comment Test Report
+        if: always()
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('test_report.md', 'utf8');
+            
+            const issueNumber = ${{ env.TEST_REPORT_ISSUE }};
+            
+            try {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: report
+              });
+              
+              console.log(`✅ 测试报告已发布到 Issue #${issueNumber}`);
+            } catch (error) {
+              if (error.status === 404) {
+                 console.log(`⚠️ Issue #${issueNumber} 不存在，跳过评论发布`);
+                 console.log(`💡 提示：创建一个 Issue 并更新 TEST_REPORT_ISSUE 变量以启用此功能`);
+              } else {
+                 console.error('发布评论时出错:', error.message);
+              }
+            }
+
+      - name: Cleanup Resources
+        if: always()
+        run: |
+          echo "::group::清理测试资源"
+          docker stop npm-unified-test || true
+          docker rm npm-unified-test || true
+          docker volume rm npm-unified-test-data || true
+          echo "✅ 清理完成"
+          echo "::endgroup::"

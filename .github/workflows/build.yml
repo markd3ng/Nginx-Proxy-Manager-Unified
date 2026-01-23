@@ -143,3 +143,16 @@ jobs:
           # ARM64 temporarily disabled
           docker buildx imagetools create $TAG_FLAGS \
             ${IMAGE}:${VERSION}-amd64
+
+  test:
+    name: Integration Test
+    needs: [resolve-versions, merge]
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/test.yml
+    with:
+      image_tag: ${{ github.ref_name }}
+      test_nginx_modules: true
+      test_npm_api: true
+      test_proxy_creation: true
+      verbose: false
+    secrets: inherit
