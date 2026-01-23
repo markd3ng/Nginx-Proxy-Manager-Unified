@@ -541,6 +541,7 @@ jobs:
         if: always()
         id: report
         run: |
+          set +e  # 临时禁用错误退出，确保报告能生成
           echo "::group::生成综合测试报告"
           
           # 计算测试结果
@@ -572,78 +573,81 @@ jobs:
           fi
           
           # 生成详细报告 - 使用 echo 而不是 heredoc
-          echo "# $EMOJI NPM Unified 集成测试报告" > test_report.md
-          echo "" >> test_report.md
-          echo "## 📋 测试信息" >> test_report.md
-          echo "| 项目 | 值 |" >> test_report.md
-          echo "|:---|:---|" >> test_report.md
-          echo "| 镜像 | \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}\` |" >> test_report.md
-          echo "| 测试时间 | $(date -u +"%Y-%m-%d %H:%M:%S UTC") |" >> test_report.md
-          echo "| 运行编号 | [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |" >> test_report.md
-          echo "| 触发者 | @${{ github.actor }} |" >> test_report.md
-          echo "| 测试范围 | Nginx模块:${{ inputs.test_nginx_modules }}, API:${{ inputs.test_npm_api }}, 代理创建:${{ inputs.test_proxy_creation }} |" >> test_report.md
-          echo "" >> test_report.md
-          echo "## 📊 测试摘要" >> test_report.md
-          echo "| 状态 | 数量 |" >> test_report.md
-          echo "|:---|:---|" >> test_report.md
-          echo "| ✅ 通过 | $TOTAL_PASSED |" >> test_report.md
-          echo "| ❌ 失败 | $TOTAL_FAILED |" >> test_report.md
-          echo "| 📝 总计 | $TOTAL |" >> test_report.md
-          echo "" >> test_report.md
-          echo "**结果: $STATUS**" >> test_report.md
-          echo "" >> test_report.md
-          echo "## 🔧 Nginx 信息" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          head -3 nginx_info.txt 2>/dev/null | grep -E "(nginx version|built|configure)" >> test_report.md || echo "N/A" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          echo "" >> test_report.md
-          echo "## 📝 详细测试结果" >> test_report.md
-          echo "" >> test_report.md
-          echo "### 🏗️ 基础设施测试" >> test_report.md
-          echo "| 测试项 | 结果 | 说明 |" >> test_report.md
-          echo "|:---|:---|:---|" >> test_report.md
-          echo "| 容器启动 | ${{ steps.health.outcome == 'success' && '✅ PASS' || '❌ FAIL' }} | 容器和关键进程状态 |" >> test_report.md
-          echo "| Nginx 二进制 | ${{ steps.nginx_binary.outputs.server_header == 'pass' && '✅ PASS' || '❌ FAIL' }} | 自定义服务器头验证 |" >> test_report.md
-          echo "| Nginx 配置 | ${{ steps.nginx_config.outputs.config_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | 配置语法和文件完整性 |" >> test_report.md
-          echo "| Web UI | ${{ steps.web_ui.outputs.web_ui == 'pass' && '✅ PASS' || '❌ FAIL' }} | 管理界面可访问性 |" >> test_report.md
-          echo "| API 认证 | ${{ steps.api_auth.outputs.auth_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | Token 获取和认证 |" >> test_report.md
-          echo "| 代理创建 | ${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ PASS' || '❌ FAIL' }} | **关键**: nginx test bug 修复验证 |" >> test_report.md
-          echo "| 稳定性 | ${{ steps.stability.outputs.stability == 'pass' && '✅ PASS' || '❌ FAIL' }} | 容器重启恢复能力 |" >> test_report.md
-          echo "" >> test_report.md
-          echo "### 🧩 Nginx 模块测试" >> test_report.md
-          cat modules_results.txt 2>/dev/null >> test_report.md || echo "| 模块检查 | 跳过 | ⚠️ 未执行 |" >> test_report.md
-          echo "" >> test_report.md
-          echo "### 🔌 API 功能测试" >> test_report.md
-          cat api_results.txt 2>/dev/null >> test_report.md || echo "| API 测试 | 跳过 | ⚠️ 未执行 |" >> test_report.md
-          echo "" >> test_report.md
-          echo "## 🚨 关键修复验证" >> test_report.md
-          echo "" >> test_report.md
-          echo "### error_log off; Bug 修复状态" >> test_report.md
-          echo "${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ **修复成功** - 代理创建功能正常，nginx test 不再报错' || '❌ **修复失败** - 代理创建仍然存在问题' }}" >> test_report.md
-          echo "" >> test_report.md
-          echo "## 📜 诊断信息" >> test_report.md
-          echo "<details>" >> test_report.md
-          echo "<summary>容器日志 (最后 30 行)</summary>" >> test_report.md
-          echo "" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          tail -30 container_logs.txt 2>/dev/null >> test_report.md || echo "N/A" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          echo "</details>" >> test_report.md
-          echo "" >> test_report.md
-          echo "<details>" >> test_report.md
-          echo "<summary>系统诊断信息</summary>" >> test_report.md
-          echo "" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          cat diagnostics.txt 2>/dev/null >> test_report.md || echo "N/A" >> test_report.md
-          echo "\`\`\`" >> test_report.md
-          echo "</details>" >> test_report.md
-          echo "" >> test_report.md
-          echo "---" >> test_report.md
-          echo "*此报告由 NPM Unified CI/CD 自动生成 | [查看源码](https://github.com/${{ github.repository }})*" >> test_report.md
+          {
+            echo "# $EMOJI NPM Unified 集成测试报告"
+            echo ""
+            echo "## 📋 测试信息"
+            echo "| 项目 | 值 |"
+            echo "|:---|:---|"
+            echo "| 镜像 | \`${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}\` |"
+            echo "| 测试时间 | $(date -u +"%Y-%m-%d %H:%M:%S UTC") |"
+            echo "| 运行编号 | [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) |"
+            echo "| 触发者 | @${{ github.actor }} |"
+            echo "| 测试范围 | Nginx模块:${{ inputs.test_nginx_modules }}, API:${{ inputs.test_npm_api }}, 代理创建:${{ inputs.test_proxy_creation }} |"
+            echo ""
+            echo "## 📊 测试摘要"
+            echo "| 状态 | 数量 |"
+            echo "|:---|:---|"
+            echo "| ✅ 通过 | $TOTAL_PASSED |"
+            echo "| ❌ 失败 | $TOTAL_FAILED |"
+            echo "| 📝 总计 | $TOTAL |"
+            echo ""
+            echo "**结果: $STATUS**"
+            echo ""
+            echo "## 🔧 Nginx 信息"
+            echo "\`\`\`"
+            head -3 nginx_info.txt 2>/dev/null | grep -E "(nginx version|built|configure)" || echo "N/A"
+            echo "\`\`\`"
+            echo ""
+            echo "## 📝 详细测试结果"
+            echo ""
+            echo "### 🏗️ 基础设施测试"
+            echo "| 测试项 | 结果 | 说明 |"
+            echo "|:---|:---|:---|"
+            echo "| 容器启动 | ${{ steps.health.outcome == 'success' && '✅ PASS' || '❌ FAIL' }} | 容器和关键进程状态 |"
+            echo "| Nginx 二进制 | ${{ steps.nginx_binary.outputs.server_header == 'pass' && '✅ PASS' || '❌ FAIL' }} | 自定义服务器头验证 |"
+            echo "| Nginx 配置 | ${{ steps.nginx_config.outputs.config_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | 配置语法和文件完整性 |"
+            echo "| Web UI | ${{ steps.web_ui.outputs.web_ui == 'pass' && '✅ PASS' || '❌ FAIL' }} | 管理界面可访问性 |"
+            echo "| API 认证 | ${{ steps.api_auth.outputs.auth_test == 'pass' && '✅ PASS' || '❌ FAIL' }} | Token 获取和认证 |"
+            echo "| 代理创建 | ${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ PASS' || '❌ FAIL' }} | **关键**: nginx test bug 修复验证 |"
+            echo "| 稳定性 | ${{ steps.stability.outputs.stability == 'pass' && '✅ PASS' || '❌ FAIL' }} | 容器重启恢复能力 |"
+            echo ""
+            echo "### 🧩 Nginx 模块测试"
+            cat modules_results.txt 2>/dev/null || echo "| 模块检查 | 跳过 | ⚠️ 未执行 |"
+            echo ""
+            echo "### 🔌 API 功能测试"
+            cat api_results.txt 2>/dev/null || echo "| API 测试 | 跳过 | ⚠️ 未执行 |"
+            echo ""
+            echo "## 🚨 关键修复验证"
+            echo ""
+            echo "### error_log off; Bug 修复状态"
+            echo "${{ steps.proxy_creation.outputs.proxy_creation == 'pass' && '✅ **修复成功** - 代理创建功能正常，nginx test 不再报错' || '❌ **修复失败** - 代理创建仍然存在问题' }}"
+            echo ""
+            echo "## 📜 诊断信息"
+            echo "<details>"
+            echo "<summary>容器日志 (最后 30 行)</summary>"
+            echo ""
+            echo "\`\`\`"
+            tail -30 container_logs.txt 2>/dev/null || echo "N/A"
+            echo "\`\`\`"
+            echo "</details>"
+            echo ""
+            echo "<details>"
+            echo "<summary>系统诊断信息</summary>"
+            echo ""
+            echo "\`\`\`"
+            cat diagnostics.txt 2>/dev/null || echo "N/A"
+            echo "\`\`\`"
+            echo "</details>"
+            echo ""
+            echo "---"
+            echo "*此报告由 NPM Unified CI/CD 自动生成 | [查看源码](https://github.com/${{ github.repository }})*"
+          } > test_report.md
           
           echo "report_generated=true" >> $GITHUB_OUTPUT
           
           echo "✅ 报告生成完成"
+          set -e  # 重新启用错误退出
           echo "::endgroup::"
 
       - name: Write Job Summary
