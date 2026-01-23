@@ -57,6 +57,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          clean: false  # 避免清理问题
 
       - name: Pull Image
         run: |
@@ -700,5 +702,10 @@ jobs:
           docker rm npm-unified-test || true
           docker volume rm npm-unified-test-data || true
           docker volume rm npm-unified-test-letsencrypt || true
+          
+          # 清理可能的 Git 问题文件
+          sudo rm -rf .git/objects/pack/tmp_* || true
+          sudo chmod -R 755 .git || true
+          
           echo "✅ 清理完成"
           echo "::endgroup::"
