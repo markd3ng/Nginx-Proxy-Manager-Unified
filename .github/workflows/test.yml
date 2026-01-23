@@ -228,7 +228,13 @@ jobs:
           
           echo "modules_passed=$PASSED" >> $GITHUB_OUTPUT
           echo "modules_failed=$FAILED" >> $GITHUB_OUTPUT
-          echo -e "$RESULTS" > modules_results.txt
+          
+          # 生成 Markdown 表格（带表头）
+          {
+            echo "| 类型 | 模块名称 | 状态 |"
+            echo "|:---|:---|:---|"
+            echo -e "$RESULTS"
+          } > modules_results.txt
           
           if [ "$FAILED" -gt 0 ]; then
              echo "❌ 发现 $FAILED 个缺失模块！"
@@ -388,7 +394,13 @@ jobs:
           
           echo "api_passed=$API_PASSED" >> $GITHUB_OUTPUT
           echo "api_failed=$API_FAILED" >> $GITHUB_OUTPUT
-          echo -e "$RESULTS" > api_results.txt
+          
+          # 生成 Markdown 表格（带表头）
+          {
+            echo "| 类型 | 测试项 | 状态 |"
+            echo "|:---|:---|:---|"
+            echo -e "$RESULTS"
+          } > api_results.txt
           
           echo "::endgroup::"
 
