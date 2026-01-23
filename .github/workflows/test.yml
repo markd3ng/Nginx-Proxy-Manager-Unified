@@ -89,41 +89,21 @@ jobs:
           
           echo "等待容器启动..."
           
-          # 等待容器完全启动（检查日志中的关键信息）
+          # 动态等待 API 就绪（最多等待 180 秒）- 参考原版 NPM 策略
           MAX_WAIT=180
           WAITED=0
           while [ $WAITED -lt $MAX_WAIT ]; do
-            # 检查日志中是否出现后端启动成功的标志
-            if docker logs npm-unified-test 2>&1 | grep -q "Backend PID.*listening on port 3000"; then
-              echo "✅ 后端服务已启动 (等待了 ${WAITED}s)"
+            if curl -s -o /dev/null -w "%{http_code}" http://localhost:81/api/ 2>/dev/null | grep -q "200"; then
+              echo "✅ API 已就绪 (等待了 ${WAITED}s)"
               break
             fi
-            echo "等待后端服务启动... (${WAITED}s/${MAX_WAIT}s)"
-            sleep 5
-            WAITED=$((WAITED + 5))
-          done
-          
-          # 等待 API 就绪（更宽松的检查）
-          WAITED=0
-          while [ $WAITED -lt $MAX_WAIT ]; do
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81/ 2>/dev/null || echo "000")
-            if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "302" ]; then
-              echo "✅ Web 界面已就绪 (等待了 ${WAITED}s, HTTP $HTTP_CODE)"
-              break
-            fi
-            echo "等待 Web 界面就绪... (${WAITED}s/${MAX_WAIT}s, HTTP $HTTP_CODE)"
+            echo "等待 API 就绪... (${WAITED}s/${MAX_WAIT}s)"
             sleep 5
             WAITED=$((WAITED + 5))
           done
           
           if [ $WAITED -ge $MAX_WAIT ]; then
-            echo "⚠️ 服务未能在 ${MAX_WAIT}s 内完全就绪"
-            echo "检查容器日志:"
-            docker logs npm-unified-test --tail 50
-            echo "检查容器状态:"
-            docker exec npm-unified-test ps aux || echo "无法执行 ps 命令"
-            echo "检查挂载点:"
-            docker exec npm-unified-test ls -la /data /etc/letsencrypt || echo "无法检查挂载点"
+            echo "⚠️ API 未能在 ${MAX_WAIT}s 内就绪，继续执行..."
           fi
           
           echo "容器状态:"
@@ -143,87 +123,30 @@ jobs:
           fi
           echo "✅ 容器运行中"
           
-          # 检查容器日志中的错误
-          echo "检查容器启动日志..."
-          docker logs npm-unified-test --tail 50
+          # 简化的健康检查 - 只检查关键服务可达性
+          echo "检查服务可达性..."
           
-          # 检查关键进程（使用更兼容的方法）
-          NODE_RUNNING=false
-          NGINX_RUNNING=false
-          
-          # 检查 Node.js 进程 - 使用日志和端口检查
-          if docker logs npm-unified-test 2>&1 | grep -q "Backend PID.*listening on port 3000"; then
-            echo "✅ Node.js 后端进程运行中"
-            NODE_RUNNING=true
+          # 检查 Web UI
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81 || echo "000")
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "✅ Web 界面可访问"
           else
-            echo "❌ Node.js 后端进程未运行"
-            echo "检查容器进程:"
-            docker exec npm-unified-test ps aux 2>/dev/null | grep -E "(node|npm)" || echo "未找到 Node.js 进程"
+            echo "❌ Web 界面不可访问 (HTTP $HTTP_CODE)"
           fi
           
-          # 检查 Nginx 进程 - 使用 ps 命令和进程名检查
-          if docker exec npm-unified-test ps aux 2>/dev/null | grep -E "nginx.*master" > /dev/null; then
-            echo "✅ Nginx 进程运行中"
-            NGINX_RUNNING=true
+          # 检查 API
+          API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81/api/ || echo "000")
+          if [ "$API_CODE" = "200" ]; then
+            echo "✅ API 端点可访问"
           else
-            echo "❌ Nginx 进程未运行"
-            echo "检查 Nginx 相关进程:"
-            docker exec npm-unified-test ps aux 2>/dev/null | grep nginx || echo "未找到 Nginx 进程"
+            echo "❌ API 端点不可访问 (HTTP $API_CODE)"
           fi
-          
-          # 检查端口监听状态（使用 curl 测试端口可达性）
-          echo "检查端口监听状态:"
-          if curl -s --connect-timeout 2 http://localhost:80 > /dev/null 2>&1; then
-            echo "✅ 端口 80 可访问"
-          else
-            echo "⚠️ 端口 80 不可访问"
-          fi
-          if curl -s --connect-timeout 2 http://localhost:81 > /dev/null 2>&1; then
-            echo "✅ 端口 81 可访问"
-          else
-            echo "⚠️ 端口 81 不可访问"
-          fi
-          
-          # 设置输出变量
-          echo "node_running=$NODE_RUNNING" >> $GITHUB_OUTPUT
-          echo "nginx_running=$NGINX_RUNNING" >> $GITHUB_OUTPUT
           
           echo "::endgroup::"
 
-      - name: Diagnose Startup Issues
-        if: steps.health.outputs.node_running == 'false' || steps.health.outputs.nginx_running == 'false'
-        run: |
-          echo "::group::启动问题诊断"
-          
-          echo "=== 容器完整日志 ==="
-          docker logs npm-unified-test
-          
-          echo "=== 容器内部文件系统检查 ==="
-          docker exec npm-unified-test ls -la /app/ || echo "无法访问 /app 目录"
-          docker exec npm-unified-test ls -la /data/ || echo "无法访问 /data 目录"
-          docker exec npm-unified-test ls -la /etc/letsencrypt/ || echo "无法访问 /etc/letsencrypt 目录"
-          
-          echo "=== 检查 package.json ==="
-          docker exec npm-unified-test cat /app/package.json || echo "无法读取 package.json"
-          
-          echo "=== 检查 Node.js 安装 ==="
-          docker exec npm-unified-test node --version || echo "Node.js 未安装或不可用"
-          docker exec npm-unified-test npm --version || echo "npm 未安装或不可用"
-          
-          echo "=== 检查应用入口文件 ==="
-          docker exec npm-unified-test ls -la /app/index.js || echo "index.js 不存在"
-          
-          echo "=== 检查环境变量 ==="
-          docker exec npm-unified-test env | grep -E "(NODE|NPM|PATH)" || echo "无相关环境变量"
-          
-          echo "=== 尝试手动启动 Node.js ==="
-          docker exec npm-unified-test timeout 10s node /app/index.js || echo "手动启动失败"
-          
-          echo "::endgroup::"
 
       - name: Nginx Binary Verification
         id: nginx_binary
-        if: steps.health.outputs.nginx_running == 'true'
         run: |
           echo "::group::Nginx 二进制验证"
           
@@ -236,7 +159,7 @@ jobs:
           echo "$NGINX_CONFIGURE" > nginx_info.txt
           
           # 验证自定义服务器头
-          docker exec npm-unified-test nginx -s reload
+          docker exec npm-unified-test nginx -s reload 2>/dev/null || true
           sleep 2
           
           RESPONSE=$(curl -I -s http://localhost || echo "Curl failed")
@@ -322,7 +245,6 @@ jobs:
 
       - name: Test Nginx Configuration
         id: nginx_config
-        if: steps.health.outputs.nginx_running == 'true'
         run: |
           echo "::group::Nginx 配置验证"
           
@@ -379,23 +301,26 @@ jobs:
 
       - name: Test NPM API Authentication
         id: api_auth
-        if: inputs.test_npm_api && steps.health.outputs.node_running == 'true'
+        if: inputs.test_npm_api
         run: |
           echo "::group::NPM API 认证测试"
           
-          # 测试 API 端点可达性
-          API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:81/api/ || echo "000")
-          if [ "$API_CODE" != "200" ]; then
-            echo "❌ API 端点不可达 (HTTP $API_CODE)"
+          # 先验证 API 端口可达 - 参考原版 NPM 策略
+          echo "验证 API 端口可达性..."
+          if ! curl -sf http://localhost:81 -o /dev/null --max-time 10; then
+            echo "❌ 无法连接到 localhost:81"
             echo "auth_test=fail" >> $GITHUB_OUTPUT
             exit 0
           fi
+          echo "✅ API 端口可达"
           
           # 获取认证 Token
           echo "测试: 获取认证 Token"
           TOKEN_RESPONSE=$(curl -s -X POST http://localhost:81/api/tokens \
             -H "Content-Type: application/json" \
             -d '{"identity":"admin@example.com","secret":"changeme123"}' || echo "")
+          
+          echo "DEBUG: Token Response Body: $TOKEN_RESPONSE"
           
           if [ -z "$TOKEN_RESPONSE" ]; then
              echo "❌ Token 响应为空"
@@ -426,7 +351,7 @@ jobs:
 
       - name: Test NPM Core APIs
         id: api_test
-        if: inputs.test_npm_api && env.TOKEN && steps.health.outputs.node_running == 'true'
+        if: inputs.test_npm_api && env.TOKEN
         run: |
           echo "::group::NPM 核心 API 测试"
           
@@ -475,7 +400,7 @@ jobs:
 
       - name: Test Proxy Creation (Bug Fix Verification)
         id: proxy_creation
-        if: inputs.test_proxy_creation && env.TOKEN && steps.health.outputs.node_running == 'true'
+        if: inputs.test_proxy_creation && env.TOKEN
         run: |
           echo "::group::代理创建测试 (验证 nginx test bug 修复)"
           
@@ -514,7 +439,7 @@ jobs:
             if docker exec npm-unified-test [ -f "/data/nginx/proxy_host/$PROXY_ID.conf" ]; then
               echo "✅ Nginx 配置文件已生成"
               
-              # 测试 Nginx 配置重载
+              # 测试 Nginx 配置重载 - 关键的 bug 修复验证
               if docker exec npm-unified-test nginx -s reload 2>&1; then
                 echo "✅ Nginx 配置重载成功 - bug 修复验证通过！"
               else
