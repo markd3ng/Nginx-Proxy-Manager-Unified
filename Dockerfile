@@ -227,6 +227,18 @@ RUN find /etc/s6-overlay -name "*.sh" -exec chmod +x {} \; \
     && rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
     && chmod 644 /etc/logrotate.d/nginx-proxy-manager
 
+# Create /data directory structure required by nginx.conf
+RUN mkdir -p /data/logs \
+    && mkdir -p /data/nginx/custom \
+    && mkdir -p /data/nginx/default_host \
+    && mkdir -p /data/nginx/proxy_host \
+    && mkdir -p /data/nginx/redirection_host \
+    && mkdir -p /data/nginx/dead_host \
+    && mkdir -p /data/nginx/temp \
+    && mkdir -p /data/nginx/stream \
+    && touch /data/logs/fallback_error.log \
+    && echo "resolver 127.0.0.11 valid=10s;" > /etc/nginx/conf.d/include/resolvers.conf
+
 # Smoke test
 RUN nginx -t && openresty -V
 
