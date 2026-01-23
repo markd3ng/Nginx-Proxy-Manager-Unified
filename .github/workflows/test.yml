@@ -89,27 +89,16 @@ jobs:
           
           echo "等待容器启动..."
           
-          # 等待容器完全启动（检查 s6-overlay）
+          # 等待容器完全启动（检查日志中的关键信息）
           MAX_WAIT=180
           WAITED=0
           while [ $WAITED -lt $MAX_WAIT ]; do
-            if docker exec npm-unified-test s6-rc -a list 2>/dev/null | grep -q "up"; then
-              echo "✅ s6-overlay 服务已启动 (等待了 ${WAITED}s)"
+            # 检查日志中是否出现后端启动成功的标志
+            if docker logs npm-unified-test 2>&1 | grep -q "Backend PID.*listening on port 3000"; then
+              echo "✅ 后端服务已启动 (等待了 ${WAITED}s)"
               break
             fi
-            echo "等待 s6-overlay 服务启动... (${WAITED}s/${MAX_WAIT}s)"
-            sleep 5
-            WAITED=$((WAITED + 5))
-          done
-          
-          # 动态等待 Node.js 进程启动
-          WAITED=0
-          while [ $WAITED -lt $MAX_WAIT ]; do
-            if docker exec npm-unified-test pgrep -f "node" > /dev/null 2>&1; then
-              echo "✅ Node.js 进程已启动 (等待了 ${WAITED}s)"
-              break
-            fi
-            echo "等待 Node.js 进程启动... (${WAITED}s/${MAX_WAIT}s)"
+            echo "等待后端服务启动... (${WAITED}s/${MAX_WAIT}s)"
             sleep 5
             WAITED=$((WAITED + 5))
           done
@@ -158,35 +147,33 @@ jobs:
           echo "检查容器启动日志..."
           docker logs npm-unified-test --tail 50
           
-          # 检查关键进程（不立即退出）
+          # 检查关键进程（使用更兼容的方法）
           NODE_RUNNING=false
           NGINX_RUNNING=false
           
-          if docker exec npm-unified-test pgrep -f "node" > /dev/null 2>&1; then
+          # 检查 Node.js 进程 - 使用日志和端口检查
+          if docker logs npm-unified-test 2>&1 | grep -q "Backend PID.*listening on port 3000"; then
             echo "✅ Node.js 后端进程运行中"
             NODE_RUNNING=true
           else
             echo "❌ Node.js 后端进程未运行"
-            echo "检查 Node.js 相关进程:"
-            docker exec npm-unified-test ps aux | grep -E "(node|npm)" || echo "未找到 Node.js 进程"
+            echo "检查容器进程:"
+            docker exec npm-unified-test ps aux 2>/dev/null | grep -E "(node|npm)" || echo "未找到 Node.js 进程"
           fi
           
-          if docker exec npm-unified-test pgrep nginx > /dev/null 2>&1; then
+          # 检查 Nginx 进程 - 使用 ps 命令
+          if docker exec npm-unified-test ps aux 2>/dev/null | grep -q "[n]ginx"; then
             echo "✅ Nginx 进程运行中"
             NGINX_RUNNING=true
           else
             echo "❌ Nginx 进程未运行"
             echo "检查 Nginx 相关进程:"
-            docker exec npm-unified-test ps aux | grep nginx || echo "未找到 Nginx 进程"
+            docker exec npm-unified-test ps aux 2>/dev/null | grep nginx || echo "未找到 Nginx 进程"
           fi
           
-          # 检查 s6 服务状态
-          echo "检查 s6 服务状态:"
-          docker exec npm-unified-test s6-rc -a list 2>/dev/null || echo "无法获取 s6 服务状态"
-          
-          # 检查端口监听
+          # 检查端口监听状态（使用 ss 或 lsof 替代 netstat）
           echo "检查端口监听状态:"
-          docker exec npm-unified-test netstat -tlnp 2>/dev/null || echo "无法获取端口信息"
+          docker exec npm-unified-test ss -tlnp 2>/dev/null || docker exec npm-unified-test lsof -i :3000 2>/dev/null || echo "无法获取端口信息"
           
           # 设置输出变量
           echo "node_running=$NODE_RUNNING" >> $GITHUB_OUTPUT
