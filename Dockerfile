@@ -216,8 +216,11 @@ COPY --from=frontend-builder /build/dist ./frontend
 COPY docker/rootfs /
 COPY --from=testca /home/step/certs/root_ca.crt /etc/ssl/certs/NginxProxyManager.crt
 
-# Cleanup dev config
-RUN rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
+# Set execute permissions for all scripts and cleanup dev config
+RUN find /etc/s6-overlay -name "*.sh" -exec chmod +x {} \; \
+    && chmod +x /usr/bin/common.sh \
+    && chmod +x /usr/bin/check-health \
+    && rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
     && chmod 644 /etc/logrotate.d/nginx-proxy-manager
 
 # Smoke test
