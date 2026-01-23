@@ -144,7 +144,6 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     apache2-utils \
     ca-certificates \
     curl \
-    figlet \
     jq \
     libmaxminddb0 \
     libxml2 \
@@ -154,14 +153,11 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     libzstd1 \
     libpcre2-8-0 \
     logrotate \
-    moreutils \
     openssl \
-    perl \
     python3 \
     python3-venv \
     tzdata \
     unzip \
-    wget \
     xz-utils \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
