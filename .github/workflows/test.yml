@@ -43,7 +43,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: markd3ng/nginx-proxy-manager-unified
   TEST_REPORT_ISSUE: 1  # 用于存储测试报告的 Issue 编号
 
 jobs:
