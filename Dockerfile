@@ -21,6 +21,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # 拉取官方 NPM 最新代码
 RUN git clone --depth 1 --branch ${NPM_VERSION} https://github.com/NginxProxyManager/nginx-proxy-manager.git /npm-source
 
+# 修复官方代码中的 nginx test bug (error_log off 语法错误)
+# 将 "error_log off;" 替换为 "error_log /dev/null;"
+RUN sed -i 's/error_log off;/error_log \/dev\/null;/g' /npm-source/backend/internal/nginx.js
+
 #############
 # Stage 1: Node Modules Builder
 #############
