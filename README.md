@@ -1,61 +1,405 @@
-# nginx-proxy-manager-unified
+# Nginx Proxy Manager Unified
 
-统一的 Nginx Proxy Manager Docker 镜像构建仓库。
+[![构建状态](https://github.com/markd3ng/nginx-proxy-manager-mono/actions/workflows/build.yml/badge.svg)](https://github.com/markd3ng/nginx-proxy-manager-mono/actions)
+[![Docker 拉取](https://img.shields.io/docker/pulls/markd3ng/nginx-proxy-manager-unified?logo=docker)](https://github.com/markd3ng/nginx-proxy-manager-mono/pkgs/container/nginx-proxy-manager-mono)
+[![许可证](https://img.shields.io/github/license/markd3ng/nginx-proxy-manager-mono)](LICENSE)
+[![版本](https://img.shields.io/github/v/release/markd3ng/nginx-proxy-manager-mono)](https://github.com/markd3ng/nginx-proxy-manager-mono/releases)
 
-## 特性
+> **现代化的 Nginx 反向代理管理解决方案**  
+> 统一构建、开箱即用、功能完整的 Docker 容器
 
-- 🚀 **统一构建** — 单一仓库，从编译到容器一站式完成
-- 🏗️ **多阶段构建** — 最终镜像不含编译工具
-- ⚡ **并行架构** — AMD64/ARM64 同时构建
-- 📦 **精简镜像** — 预估 ~600-800MB
-- 🔄 **官方代码** — 自动拉取最新官方 NPM 代码，确保功能完整性
-- 🔧 **Bug 修复** — 自动修复官方代码中的已知问题（如 nginx test 错误）
+## 📖 项目简介
 
-## 目录结构
+**Nginx Proxy Manager Unified** 是一个统一的 Docker 镜像构建仓库，将原本分散的多个组件整合到单一项目中，提供完整的反向代理管理解决方案。
 
+### 🎯 设计目标
+
+- **统一构建**：从 Nginx 编译到应用部署的一站式解决方案
+- **功能完整**：包含完整的 NPM 功能和高性能 Nginx 核心
+- **开箱即用**：预配置优化，无需复杂设置
+- **持续更新**：自动集成官方最新代码和安全修复
+
+## ✨ 核心特性
+
+### 🚀 **统一构建架构**
+- **单一仓库管理**：集成 Nginx 编译、NPM 应用、容器配置
+- **多阶段构建**：最终镜像不包含编译工具，体积精简
+- **并行构建**：AMD64/ARM64 架构同时构建
+- **智能缓存**：利用 GitHub Actions 缓存加速构建
+
+### 🏗️ **高性能 Nginx 核心**
+- **Nginx Mainline**：使用最新主线版本 (1.29.4+)
+- **OpenSSL 3.x**：支持 TLS 1.3+ 和现代加密算法
+- **丰富模块**：预编译 20+ 高性能模块
+- **自定义优化**：针对反向代理场景优化配置
+
+### 🔄 **官方代码集成**
+- **自动同步**：构建时自动拉取官方 NPM 最新代码
+- **Bug 修复**：自动修复官方代码中的已知问题
+- **功能完整**：保持与官方版本的功能一致性
+- **安全更新**：及时集成安全补丁和修复
+
+### 📦 **容器优化**
+- **精简镜像**：最终镜像约 600-800MB
+- **多架构支持**：原生支持 AMD64 和 ARM64
+- **健康检查**：内置容器健康监控
+- **优雅重启**：支持零停机更新
+
+## 🏗️ 构建架构
+
+### 多阶段构建流程
+
+```mermaid
+graph TD
+    A[npm-source] --> B[拉取官方 NPM v2.13.6 代码]
+    B --> C[修复已知 Bug]
+    
+    D[node-builder] --> E[编译 Node.js Native 模块]
+    F[frontend-builder] --> G[构建 React 前端]
+    H[certbot-builder] --> I[构建 Certbot Python 环境]
+    J[nginx-downloader] --> K[下载预编译 Nginx 二进制]
+    
+    C --> L[final]
+    E --> L
+    G --> L
+    I --> L
+    K --> L
+    
+    L --> M[生产就绪镜像]
 ```
-nginx-proxy-manager-unified/
-├── .github/workflows/    # CI 配置
-├── builder/              # Nginx 编译脚本 (原 nginx-builder-ng)
-├── docker/               # 镜像配置 (原 nginx-base-image)
-│   ├── rootfs/          # s6 服务配置
-│   ├── scripts/         # 安装脚本
-│   └── files/           # 配置文件
-├── app/                  # 应用代码 (原 nginx-proxy-manager-app)
-│   ├── backend/         # Node.js 后端
-│   └── frontend/        # React 前端
-└── Dockerfile           # 统一多阶段 Dockerfile
+
+### 构建阶段详情
+
+| 阶段 | 基础镜像 | 用途 | 输出 |
+|------|---------|------|------|
+| `npm-source` | debian:trixie-slim | 拉取官方 NPM 代码并修复 Bug | 修复后的源代码 |
+| `node-builder` | node:22-slim | 编译 Node.js native 模块 | 生产依赖 node_modules |
+| `frontend-builder` | node:22-slim | 构建 React 前端应用 | 静态资源文件 |
+| `certbot-builder` | debian:trixie-slim | 构建 Certbot Python 虚拟环境 | SSL 证书管理工具 |
+| `nginx-downloader` | debian:trixie-slim | 下载预编译 Nginx 二进制 | 高性能 Nginx 核心 |
+| `final` | debian:trixie-slim | 组装最终运行时镜像 | 生产就绪容器 |
+
+## 🧩 包含的 Nginx 模块
+
+### 核心模块
+- **HTTP/2 & HTTP/3**：现代 HTTP 协议支持
+- **SSL/TLS**：完整的 HTTPS 和证书管理
+- **Real IP**：真实客户端 IP 获取
+- **Gzip & Brotli**：高效内容压缩
+
+### 高级功能模块
+- **Lua 脚本**：动态请求处理和逻辑控制
+- **Headers More**：灵活的 HTTP 头部操作
+- **GeoIP2**：基于地理位置的访问控制
+- **Auth PAM**：系统级用户认证
+- **Cache Purge**：智能缓存管理
+
+### 专业模块
+- **RTMP**：直播流媒体支持
+- **WebDAV**：文件服务器功能
+- **Fancy Index**：美观的目录浏览
+- **Substitutions**：内容替换和修改
+
+## 🚀 快速开始
+
+### 使用 Docker Compose（推荐）
+
+创建 `docker-compose.yml` 文件：
+
+```yaml
+version: '3.8'
+
+services:
+  nginx-proxy-manager:
+    image: ghcr.io/markd3ng/nginx-proxy-manager-mono:latest
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    ports:
+      - "80:80"      # HTTP
+      - "81:81"      # 管理界面
+      - "443:443"    # HTTPS
+    volumes:
+      - npm_data:/data
+      - npm_ssl:/etc/letsencrypt
+    environment:
+      # 可选：设置初始管理员账户
+      - INITIAL_ADMIN_EMAIL=admin@example.com
+      - INITIAL_ADMIN_PASSWORD=changeme123
+      # 可选：禁用 IPv6（如果网络不支持）
+      - DISABLE_IPV6=true
+    healthcheck:
+      test: ["CMD", "/usr/bin/check-health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  npm_data:
+  npm_ssl:
 ```
 
-## 构建阶段
-
-| 阶段 | 基础镜像 | 用途 |
-|------|---------|------|
-| `npm-source` | debian:trixie-slim | 拉取官方 NPM 最新代码 |
-| `node-builder` | node:22-slim | 编译 native 模块 |
-| `frontend-builder` | node:22-slim | 构建前端 |
-| `certbot-builder` | debian:trixie-slim | 构建 Certbot venv |
-| `nginx-downloader` | debian:trixie-slim | 下载预编译 Nginx |
-| `final` | debian:trixie-slim | 最终运行时 |
-
-## 使用
-
-### 本地构建
+启动服务：
 
 ```bash
+docker-compose up -d
+```
+
+### 使用 Docker 命令
+
+```bash
+docker run -d \
+  --name nginx-proxy-manager \
+  --restart unless-stopped \
+  -p 80:80 \
+  -p 81:81 \
+  -p 443:443 \
+  -v npm_data:/data \
+  -v npm_ssl:/etc/letsencrypt \
+  -e INITIAL_ADMIN_EMAIL=admin@example.com \
+  -e INITIAL_ADMIN_PASSWORD=changeme123 \
+  ghcr.io/markd3ng/nginx-proxy-manager-mono:latest
+```
+
+### 访问管理界面
+
+1. 打开浏览器访问：`http://your-server-ip:81`
+2. 使用默认账户登录：
+   - 邮箱：`admin@example.com`
+   - 密码：`changeme123`
+3. 首次登录后请立即修改密码
+
+## 🔧 本地构建
+
+### 环境要求
+
+- Docker 20.10+
+- Docker Buildx
+- Git
+
+### 构建命令
+
+```bash
+# 克隆仓库
+git clone https://github.com/markd3ng/nginx-proxy-manager-mono.git
+cd nginx-proxy-manager-mono
+
+# 构建镜像
 docker buildx build \
   --build-arg NGINX_VERSION=1.29.4-41 \
   --build-arg NGINX_ENCODED_TAG=nginx-mainline-mk%2F1.29.4-41 \
   --build-arg NPM_VERSION=v2.13.6 \
-  -t npm-unified:local .
+  --platform linux/amd64 \
+  -t npm-unified:local \
+  --load .
 ```
 
-### 拉取镜像
+### 构建参数
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `NGINX_VERSION` | `1.29.4-41` | Nginx 版本号 |
+| `NGINX_ENCODED_TAG` | `nginx-mainline-mk%2F1.29.4-41` | Nginx 发布标签 |
+| `NPM_VERSION` | `v2.13.6` | NPM 官方版本 |
+| `BUILD_VERSION` | 自动检测 | 构建版本号 |
+
+## 🔍 功能特性
+
+### 反向代理管理
+- **可视化配置**：直观的 Web 界面管理代理规则
+- **域名管理**：支持多域名和通配符域名
+- **负载均衡**：内置多种负载均衡算法
+- **健康检查**：自动检测后端服务状态
+
+### SSL 证书管理
+- **Let's Encrypt 集成**：自动申请和续期免费 SSL 证书
+- **自定义证书**：支持上传自有证书
+- **通配符证书**：支持 DNS 验证的通配符证书
+- **证书监控**：到期提醒和自动续期
+
+### 访问控制
+- **IP 白名单/黑名单**：基于 IP 地址的访问控制
+- **HTTP 认证**：支持基础认证和自定义认证
+- **地理位置过滤**：基于 GeoIP 的地区访问控制
+- **速率限制**：防止恶意请求和 DDoS 攻击
+
+### 高级功能
+- **自定义 Nginx 配置**：支持高级用户自定义配置
+- **日志管理**：详细的访问日志和错误日志
+- **监控统计**：实时流量和性能监控
+- **API 接口**：完整的 REST API 支持
+
+## 🧪 测试与质量保证
+
+### 自动化测试
+
+项目包含完整的集成测试套件：
+
+- **容器健康检查**：验证容器启动和服务状态
+- **Nginx 模块验证**：确保所有模块正确编译和加载
+- **API 功能测试**：验证所有 NPM API 端点
+- **代理创建测试**：验证核心功能和 Bug 修复
+- **稳定性测试**：容器重启和恢复能力测试
+
+### 手动测试
 
 ```bash
-docker pull ghcr.io/markd3ng/nginx-proxy-manager-unified:latest
+# 运行集成测试
+docker run --rm \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/markd3ng/nginx-proxy-manager-mono:latest \
+  /usr/bin/check-health
 ```
 
-## 许可证
+## 📊 性能优化
 
-MIT
+### Nginx 优化
+- **Worker 进程**：自动根据 CPU 核心数调整
+- **连接池**：优化的连接池配置
+- **缓存策略**：智能的静态资源缓存
+- **压缩算法**：Brotli + Gzip 双重压缩
+
+### 容器优化
+- **多阶段构建**：最小化镜像体积
+- **层缓存**：优化 Docker 层缓存策略
+- **资源限制**：合理的内存和 CPU 限制
+- **健康检查**：轻量级健康检查机制
+
+## 🔒 安全特性
+
+### 内置安全防护
+- **DDoS 防护**：基于速率限制的 DDoS 防护
+- **SQL 注入防护**：内置 Web 应用防火墙规则
+- **XSS 防护**：跨站脚本攻击防护
+- **CSRF 防护**：跨站请求伪造防护
+
+### 证书安全
+- **自动 HTTPS**：强制 HTTPS 重定向
+- **HSTS 支持**：HTTP 严格传输安全
+- **现代加密**：支持最新的 TLS 1.3 协议
+- **证书透明度**：支持 Certificate Transparency
+
+## 🛠️ 故障排除
+
+### 常见问题
+
+#### 1. 容器启动失败
+```bash
+# 检查容器日志
+docker logs nginx-proxy-manager
+
+# 检查端口占用
+netstat -tlnp | grep -E ':(80|81|443)'
+```
+
+#### 2. SSL 证书申请失败
+```bash
+# 检查域名解析
+nslookup your-domain.com
+
+# 检查防火墙设置
+ufw status
+```
+
+#### 3. 代理配置不生效
+```bash
+# 测试 Nginx 配置
+docker exec nginx-proxy-manager nginx -t
+
+# 重载 Nginx 配置
+docker exec nginx-proxy-manager nginx -s reload
+```
+
+### 日志位置
+
+| 日志类型 | 容器内路径 | 说明 |
+|---------|-----------|------|
+| NPM 应用日志 | `/data/logs/` | 应用运行日志 |
+| Nginx 访问日志 | `/var/log/nginx/access.log` | HTTP 访问记录 |
+| Nginx 错误日志 | `/var/log/nginx/error.log` | Nginx 错误信息 |
+| 系统日志 | `docker logs` | 容器系统日志 |
+
+## 🤝 贡献指南
+
+### 开发环境设置
+
+1. **Fork 项目**
+```bash
+git clone https://github.com/your-username/nginx-proxy-manager-mono.git
+cd nginx-proxy-manager-mono
+```
+
+2. **创建功能分支**
+```bash
+git checkout -b feature/your-feature-name
+```
+
+3. **本地测试**
+```bash
+# 构建测试镜像
+docker buildx build -t npm-test:local .
+
+# 运行测试
+docker run -d --name npm-test -p 8081:81 npm-test:local
+```
+
+4. **提交更改**
+```bash
+git add .
+git commit -m "feat: add your feature description"
+git push origin feature/your-feature-name
+```
+
+### 代码规范
+
+- **提交信息**：使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式
+- **分支命名**：`feature/`, `fix/`, `docs/` 前缀
+- **测试要求**：新功能必须包含相应测试
+- **文档更新**：重要变更需要更新文档
+
+## 📋 更新日志
+
+### v2.13.6-unified (最新)
+- ✅ 集成官方 NPM v2.13.6 代码
+- ✅ 修复 `error_log off;` 语法错误
+- ✅ 添加完整的集成测试套件
+- ✅ 优化容器启动性能
+- ✅ 增强健康检查机制
+
+### v2.0.0-unified
+- ✅ 统一构建架构
+- ✅ 多阶段 Docker 构建
+- ✅ 自动化 CI/CD 流程
+- ✅ 多架构支持
+
+## 🔗 相关项目
+
+- **[nginx-builder-ng](https://github.com/markd3ng/nginx-builder-ng)**：高性能 Nginx 编译器
+- **[Nginx Proxy Manager](https://github.com/NginxProxyManager/nginx-proxy-manager)**：官方 NPM 项目
+- **[nginx-proxy-manager-app](https://github.com/markd3ng/nginx-proxy-manager-app)**：NPM 应用优化版本
+
+## 📄 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
+
+## 🙏 致谢
+
+- **[Nginx Proxy Manager](https://nginxproxymanager.com/)** 团队提供的优秀基础项目
+- **[Nginx](https://nginx.org/)** 提供的高性能 Web 服务器
+- **[Let's Encrypt](https://letsencrypt.org/)** 提供的免费 SSL 证书服务
+- 所有贡献者和社区成员的支持
+
+## 📞 支持与反馈
+
+- **GitHub Issues**：[报告问题](https://github.com/markd3ng/nginx-proxy-manager-mono/issues)
+- **GitHub Discussions**：[讨论交流](https://github.com/markd3ng/nginx-proxy-manager-mono/discussions)
+- **文档**：[项目文档](https://github.com/markd3ng/nginx-proxy-manager-mono/wiki)
+
+---
+
+<div align="center">
+
+**⭐ 如果这个项目对你有帮助，请给个 Star 支持一下！**
+
+[![GitHub stars](https://img.shields.io/github/stars/markd3ng/nginx-proxy-manager-mono?style=social)](https://github.com/markd3ng/nginx-proxy-manager-mono/stargazers)
+
+</div>
