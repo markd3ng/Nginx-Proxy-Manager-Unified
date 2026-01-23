@@ -62,8 +62,9 @@ jobs:
         include:
           - platform: linux/amd64
             arch: amd64
-          - platform: linux/arm64
-            arch: arm64
+          # ARM64 temporarily disabled for faster builds
+          # - platform: linux/arm64
+          #   arch: arm64
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -138,6 +139,6 @@ jobs:
             TAG_FLAGS="$TAG_FLAGS -t $tag"
           done
           
+          # ARM64 temporarily disabled
           docker buildx imagetools create $TAG_FLAGS \
-            ${IMAGE}:${VERSION}-amd64 \
-            ${IMAGE}:${VERSION}-arm64
+            ${IMAGE}:${VERSION}-amd64
