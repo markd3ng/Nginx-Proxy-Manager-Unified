@@ -1,9 +1,9 @@
 # Nginx Proxy Manager Unified
 
-[![构建状态](https://github.com/markd3ng/nginx-proxy-manager-mono/actions/workflows/build.yml/badge.svg)](https://github.com/markd3ng/nginx-proxy-manager-mono/actions)
-[![Docker 拉取](https://img.shields.io/docker/pulls/markd3ng/nginx-proxy-manager-unified?logo=docker)](https://github.com/markd3ng/nginx-proxy-manager-mono/pkgs/container/nginx-proxy-manager-mono)
-[![许可证](https://img.shields.io/github/license/markd3ng/nginx-proxy-manager-mono)](LICENSE)
-[![版本](https://img.shields.io/github/v/release/markd3ng/nginx-proxy-manager-mono)](https://github.com/markd3ng/nginx-proxy-manager-mono/releases)
+[![构建状态](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/actions/workflows/build.yml/badge.svg)](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/actions)
+[![Docker 拉取](https://img.shields.io/docker/pulls/markd3ng/nginx-proxy-manager-unified?logo=docker)](https://github.com/markd3ng/nginx-proxy-manager-unified/pkgs/container/nginx-proxy-manager-unified)
+[![许可证](https://img.shields.io/github/license/markd3ng/Nginx-Proxy-Manager-Unified)](LICENSE)
+
 
 > **现代化的 Nginx 反向代理管理解决方案**  
 > 统一构建、开箱即用、功能完整的 Docker 容器
@@ -111,7 +111,7 @@ version: '3.8'
 
 services:
   nginx-proxy-manager:
-    image: ghcr.io/markd3ng/nginx-proxy-manager-mono:latest
+    image: ghcr.io/markd3ng/nginx-proxy-manager-unified:latest
     container_name: nginx-proxy-manager
     restart: unless-stopped
     ports:
@@ -157,7 +157,7 @@ docker run -d \
   -v npm_ssl:/etc/letsencrypt \
   -e INITIAL_ADMIN_EMAIL=admin@example.com \
   -e INITIAL_ADMIN_PASSWORD=changeme123 \
-  ghcr.io/markd3ng/nginx-proxy-manager-mono:latest
+  ghcr.io/markd3ng/nginx-proxy-manager-unified:latest
 ```
 
 ### 访问管理界面
@@ -180,8 +180,8 @@ docker run -d \
 
 ```bash
 # 克隆仓库
-git clone https://github.com/markd3ng/nginx-proxy-manager-mono.git
-cd nginx-proxy-manager-mono
+git clone https://github.com/markd3ng/Nginx-Proxy-Manager-Unified.git
+cd Nginx-Proxy-Manager-Unified
 
 # 构建镜像
 docker buildx build \
@@ -246,7 +246,7 @@ docker buildx build \
 # 运行集成测试
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  ghcr.io/markd3ng/nginx-proxy-manager-mono:latest \
+  ghcr.io/markd3ng/nginx-proxy-manager-unified:latest \
   /usr/bin/check-health
 ```
 
@@ -324,8 +324,8 @@ docker exec nginx-proxy-manager nginx -s reload
 
 1. **Fork 项目**
 ```bash
-git clone https://github.com/your-username/nginx-proxy-manager-mono.git
-cd nginx-proxy-manager-mono
+git clone https://github.com/your-username/Nginx-Proxy-Manager-Unified.git
+cd Nginx-Proxy-Manager-Unified
 ```
 
 2. **创建功能分支**
@@ -360,10 +360,14 @@ git push origin feature/your-feature-name
 
 ### v2.13.6-unified (最新)
 - ✅ 集成官方 NPM v2.13.6 代码
-- ✅ 修复 `error_log off;` 语法错误
-- ✅ 添加完整的集成测试套件
-- ✅ 优化容器启动性能
-- ✅ 增强健康检查机制
+- ✅ 修复 `error_log off;` 语法错误（关键 Bug 修复）
+- ✅ 添加完整的集成测试套件（容器健康、模块验证、API 测试、代理创建、稳定性测试）
+- ✅ 优化测试工作流（参考原版 NPM 策略，简化进程检测）
+- ✅ 修复 Nginx 二进制验证测试（改为验证版本号而非服务器头）
+- ✅ 修复测试报告 Markdown 表格渲染
+- ✅ 优化容器启动性能（动态等待 API 就绪）
+- ✅ 增强健康检查机制（功能性测试替代进程检测）
+- ✅ 移除冗余的 Issue 评论功能（测试报告通过 Summary 和 Artifacts 提供）
 
 ### v2.0.0-unified
 - ✅ 统一构建架构
@@ -390,9 +394,9 @@ git push origin feature/your-feature-name
 
 ## 📞 支持与反馈
 
-- **GitHub Issues**：[报告问题](https://github.com/markd3ng/nginx-proxy-manager-mono/issues)
-- **GitHub Discussions**：[讨论交流](https://github.com/markd3ng/nginx-proxy-manager-mono/discussions)
-- **文档**：[项目文档](https://github.com/markd3ng/nginx-proxy-manager-mono/wiki)
+- **GitHub Issues**：[报告问题](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/issues)
+- **GitHub Discussions**：[讨论交流](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/discussions)
+- **文档**：[项目文档](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/wiki)
 
 ---
 
@@ -400,6 +404,6 @@ git push origin feature/your-feature-name
 
 **⭐ 如果这个项目对你有帮助，请给个 Star 支持一下！**
 
-[![GitHub stars](https://img.shields.io/github/stars/markd3ng/nginx-proxy-manager-mono?style=social)](https://github.com/markd3ng/nginx-proxy-manager-mono/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/markd3ng/Nginx-Proxy-Manager-Unified?style=social)](https://github.com/markd3ng/Nginx-Proxy-Manager-Unified/stargazers)
 
 </div>
