@@ -44,7 +44,6 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: markd3ng/nginx-proxy-manager-unified
-  TEST_REPORT_ISSUE: 1  # 用于存储测试报告的 Issue 编号
 
 jobs:
   test-unified:
@@ -660,35 +659,6 @@ jobs:
             modules_results.txt
             api_results.txt
           retention-days: 30
-
-      - name: Comment Test Report
-        if: always()
-        continue-on-error: true
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const report = fs.readFileSync('test_report.md', 'utf8');
-            
-            const issueNumber = ${{ env.TEST_REPORT_ISSUE }};
-            
-            try {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issueNumber,
-                body: report
-              });
-              
-              console.log(`✅ 测试报告已发布到 Issue #${issueNumber}`);
-            } catch (error) {
-              if (error.status === 404) {
-                 console.log(`⚠️ Issue #${issueNumber} 不存在，跳过评论发布`);
-                 console.log(`💡 提示：创建一个 Issue 并更新 TEST_REPORT_ISSUE 变量以启用此功能`);
-              } else {
-                 console.error('发布评论时出错:', error.message);
-              }
-            }
 
       - name: Cleanup Resources
         if: always()
