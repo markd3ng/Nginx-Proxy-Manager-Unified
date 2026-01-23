@@ -40,7 +40,7 @@ COPY app/frontend/package.json app/frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile
 
 COPY app/frontend ./
-RUN yarn build
+RUN yarn locale-compile && yarn build
 
 #############
 # Stage 3: Certbot Builder (Python venv)
