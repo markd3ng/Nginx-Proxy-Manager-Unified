@@ -1,0 +1,56 @@
+# macOS
+.DS_Store
+._*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build outputs
+dist/
+build/
+*.tar.gz
+*.zip
+
+# Docker
+docker-compose.override.yml
+.env.local
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+temp-*
+*-temp
+*-check
+tmp/
+.tmp/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Package manager
+.pnpm-store/
+.yarn/
+.npm/

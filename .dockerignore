@@ -1,0 +1,69 @@
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# GitHub
+.github/
+
+# Documentation
+README.md
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
+LICENSE
+*.md
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs
+dist/
+build/
+*.tar.gz
+*.zip
+
+# Docker
+docker-compose*.yml
+.dockerignore
+Dockerfile*
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+temp-*
+*-temp
+*-check
+tmp/
+.tmp/
+
+# Test
+test/
+coverage/
+.nyc_output/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Backup
+*.bak
+*.backup
+*~
+
+# Submodules (if any)
+app/
+builder/

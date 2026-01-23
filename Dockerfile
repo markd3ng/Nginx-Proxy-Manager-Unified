@@ -290,5 +290,5 @@ LABEL org.label-schema.schema-version="1.0" \
     org.label-schema.license="MIT" \
     org.label-schema.name="nginx-proxy-manager-unified" \
     org.label-schema.description="Unified Docker container for Nginx Proxy Manager" \
-    org.label-schema.url="https://github.com/markd3ng/nginx-proxy-manager-unified" \
-    org.label-schema.vcs-url="https://github.com/markd3ng/nginx-proxy-manager-mono.git"
+    org.label-schema.url="https://github.com/markd3ng/Nginx-Proxy-Manager-Unified" \
+    org.label-schema.vcs-url="https://github.com/markd3ng/Nginx-Proxy-Manager-Unified.git"
