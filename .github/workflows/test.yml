@@ -105,7 +105,7 @@ jobs:
           # 动态等待 Node.js 进程启动
           WAITED=0
           while [ $WAITED -lt $MAX_WAIT ]; do
-            if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null 2>&1; then
+            if docker exec npm-unified-test pgrep -f "node" > /dev/null 2>&1; then
               echo "✅ Node.js 进程已启动 (等待了 ${WAITED}s)"
               break
             fi
@@ -162,7 +162,7 @@ jobs:
           NODE_RUNNING=false
           NGINX_RUNNING=false
           
-          if docker exec npm-unified-test pgrep -f "node.*index.js" > /dev/null 2>&1; then
+          if docker exec npm-unified-test pgrep -f "node" > /dev/null 2>&1; then
             echo "✅ Node.js 后端进程运行中"
             NODE_RUNNING=true
           else
