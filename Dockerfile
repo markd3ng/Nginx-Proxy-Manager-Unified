@@ -23,10 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY app/backend/package.json app/backend/yarn.lock ./
 
 # 安装所有依赖并编译 native 模块
-RUN yarn install --frozen-lockfile
+RUN yarn install --frozen-lockfile --network-timeout 300000
 
 # 剪裁到生产依赖
-RUN yarn install --production --frozen-lockfile \
+RUN yarn install --production --frozen-lockfile --network-timeout 300000 \
     && yarn cache clean
 
 #############
@@ -37,7 +37,7 @@ FROM node:22-slim AS frontend-builder
 WORKDIR /build
 
 COPY app/frontend/package.json app/frontend/yarn.lock ./
-RUN yarn install --frozen-lockfile
+RUN yarn install --frozen-lockfile --network-timeout 300000
 
 COPY app/frontend ./
 RUN yarn locale-compile && yarn build
