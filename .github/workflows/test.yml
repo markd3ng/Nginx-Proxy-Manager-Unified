@@ -55,7 +55,7 @@ jobs:
     
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           clean: false  # 避免清理问题
 
