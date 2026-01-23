@@ -74,7 +74,13 @@ ENV PATH="/opt/certbot/bin:$PATH"
 RUN curl -L 'https://bootstrap.pypa.io/get-pip.py' | python3 \
     && pip install --no-cache-dir --upgrade pyopenssl \
     && pip install --no-cache-dir cffi certbot cryptography \
-    && pip install --no-cache-dir tldextract zope pip-system-certs
+    && pip install --no-cache-dir tldextract zope pip-system-certs \
+    && find /opt/certbot -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true \
+    && find /opt/certbot -type f -name '*.pyc' -delete 2>/dev/null || true \
+    && find /opt/certbot -type f -name '*.pyo' -delete 2>/dev/null || true \
+    && rm -rf /opt/certbot/lib/python*/site-packages/pip* \
+    && rm -rf /opt/certbot/lib/python*/site-packages/setuptools* \
+    && rm -rf /opt/certbot/lib/python*/site-packages/wheel*
 
 #############
 # Stage 4: Nginx Downloader
@@ -167,6 +173,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g yarn \
+    && npm cache clean --force \
     && ln -sf /usr/bin/python3 /usr/bin/python
 
 # Create npm user/group (required by nginx.conf)
@@ -194,10 +201,12 @@ RUN ldconfig \
     && ln -sf /usr/sbin/nginx /usr/local/bin/openresty \
     && ln -sf /usr/sbin/nginx /usr/bin/openresty
 
-# Copy Certbot from builder
+# Copy Certbot from builder and cleanup
 COPY --from=certbot-builder /opt/certbot /opt/certbot
 ENV PATH="/opt/certbot/bin:$PATH"
-RUN ln -s /opt/certbot/bin/certbot /usr/bin/certbot
+RUN ln -s /opt/certbot/bin/certbot /usr/bin/certbot \
+    && find /opt/certbot -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true \
+    && find /opt/certbot -type f -name '*.pyc' -delete 2>/dev/null || true
 
 # s6 overlay
 COPY docker/scripts/install-s6 /tmp/install-s6
