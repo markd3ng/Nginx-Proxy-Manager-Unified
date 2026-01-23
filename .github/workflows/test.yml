@@ -161,8 +161,8 @@ jobs:
             docker exec npm-unified-test ps aux 2>/dev/null | grep -E "(node|npm)" || echo "未找到 Node.js 进程"
           fi
           
-          # 检查 Nginx 进程 - 使用 ps 命令
-          if docker exec npm-unified-test ps aux 2>/dev/null | grep -q "[n]ginx"; then
+          # 检查 Nginx 进程 - 使用 ps 命令和进程名检查
+          if docker exec npm-unified-test ps aux 2>/dev/null | grep -E "nginx.*master" > /dev/null; then
             echo "✅ Nginx 进程运行中"
             NGINX_RUNNING=true
           else
@@ -171,9 +171,18 @@ jobs:
             docker exec npm-unified-test ps aux 2>/dev/null | grep nginx || echo "未找到 Nginx 进程"
           fi
           
-          # 检查端口监听状态（使用 ss 或 lsof 替代 netstat）
+          # 检查端口监听状态（使用 curl 测试端口可达性）
           echo "检查端口监听状态:"
-          docker exec npm-unified-test ss -tlnp 2>/dev/null || docker exec npm-unified-test lsof -i :3000 2>/dev/null || echo "无法获取端口信息"
+          if curl -s --connect-timeout 2 http://localhost:80 > /dev/null 2>&1; then
+            echo "✅ 端口 80 可访问"
+          else
+            echo "⚠️ 端口 80 不可访问"
+          fi
+          if curl -s --connect-timeout 2 http://localhost:81 > /dev/null 2>&1; then
+            echo "✅ 端口 81 可访问"
+          else
+            echo "⚠️ 端口 81 不可访问"
+          fi
           
           # 设置输出变量
           echo "node_running=$NODE_RUNNING" >> $GITHUB_OUTPUT
