@@ -1,0 +1,233 @@
+# nginx-proxy-manager-unified
+#
+# 统一 Dockerfile: 多阶段构建
+# Stage 1: Node modules builder (编译 native 模块)
+# Stage 2: Frontend builder
+# Stage 3: Final image (无编译工具)
+
+#############
+# Stage 1: Node Modules Builder
+#############
+FROM node:22-slim AS node-builder
+
+WORKDIR /build
+
+# 安装编译 native 模块所需的工具
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# 先复制 package.json 以利用缓存
+COPY app/backend/package.json app/backend/yarn.lock ./
+
+# 安装所有依赖并编译 native 模块
+RUN yarn install --frozen-lockfile
+
+# 剪裁到生产依赖
+RUN yarn install --production --frozen-lockfile \
+    && yarn cache clean
+
+#############
+# Stage 2: Frontend Builder
+#############
+FROM node:22-slim AS frontend-builder
+
+WORKDIR /build
+
+COPY app/frontend/package.json app/frontend/yarn.lock ./
+RUN yarn install --frozen-lockfile
+
+COPY app/frontend ./
+RUN yarn build
+
+#############
+# Stage 3: Certbot Builder (Python venv)
+#############
+FROM debian:trixie-slim AS certbot-builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
+    libaugeas0 \
+    libffi-dev \
+    libssl-dev \
+    openssl \
+    pkg-config \
+    python3 \
+    python3-dev \
+    python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust for cryptography
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+ENV PATH="/root/.cargo/bin:$PATH"
+
+# Build certbot in venv
+RUN python3 -m venv /opt/certbot/
+ENV PATH="/opt/certbot/bin:$PATH"
+
+RUN curl -L 'https://bootstrap.pypa.io/get-pip.py' | python3 \
+    && pip install --no-cache-dir --upgrade pyopenssl \
+    && pip install --no-cache-dir cffi certbot cryptography \
+    && pip install --no-cache-dir tldextract zope pip-system-certs
+
+#############
+# Stage 4: Nginx Downloader
+#############
+FROM debian:trixie-slim AS nginx-downloader
+
+ARG TARGETARCH
+ARG NGINX_VERSION
+ARG NGINX_ENCODED_TAG
+ARG NGINX_RELEASE_URL="https://github.com/markd3ng/nginx-builder-ng/releases/download/${NGINX_ENCODED_TAG}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+
+ADD ${NGINX_RELEASE_URL}/sha256sums-${TARGETARCH}.txt /tmp/sha256sums.txt
+ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
+
+RUN cd /tmp \
+    && grep "nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
+    && rm sha256sums.txt
+
+ADD ${NGINX_RELEASE_URL}/expected_modules.txt /tmp/expected_modules.txt
+
+#############
+# Stage 5: Test CA
+#############
+FROM nginxproxymanager/testca AS testca
+
+#############
+# Final Stage: Production Image
+#############
+FROM debian:trixie-slim AS final
+
+LABEL maintainer="Mark Deng"
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+ARG TARGETPLATFORM
+ARG TARGETARCH
+ARG BUILD_VERSION
+ARG BUILD_COMMIT
+ARG BUILD_DATE
+
+ENV SUPPRESS_NO_CONFIG_WARNING=1 \
+    S6_BEHAVIOUR_IF_STAGE2_FAILS=1 \
+    S6_CMD_WAIT_FOR_SERVICES_MAXTIME=0 \
+    S6_FIX_ATTRS_HIDDEN=1 \
+    S6_KILL_FINISH_MAXTIME=10000 \
+    S6_VERBOSITY=1 \
+    NODE_ENV=production \
+    NPM_BUILD_VERSION="${BUILD_VERSION}" \
+    NPM_BUILD_COMMIT="${BUILD_COMMIT}" \
+    NPM_BUILD_DATE="${BUILD_DATE}" \
+    NODE_OPTIONS="--openssl-legacy-provider" \
+    DEBIAN_FRONTEND=noninteractive \
+    PUID=1000 \
+    PGID=1000
+
+# Runtime dependencies only (NO build tools!)
+RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+    apache2-utils \
+    ca-certificates \
+    curl \
+    figlet \
+    jq \
+    libmaxminddb0 \
+    libxml2 \
+    libxslt1.1 \
+    libgd3 \
+    libpam0g \
+    libzstd1 \
+    libpcre2-8-0 \
+    logrotate \
+    moreutils \
+    openssl \
+    perl \
+    python3 \
+    python3-venv \
+    tzdata \
+    unzip \
+    wget \
+    xz-utils \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dpkg/status-old
+
+# Install Node.js runtime only (no build tools)
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g yarn \
+    && ln -sf /usr/bin/python3 /usr/bin/python
+
+# Copy Nginx from downloader
+COPY --from=nginx-downloader /tmp/nginx.tar.gz /tmp/nginx.tar.gz
+COPY --from=nginx-downloader /tmp/expected_modules.txt /etc/nginx/modules/expected_modules.txt
+RUN tar -xzf /tmp/nginx.tar.gz -C / && rm /tmp/nginx.tar.gz
+
+# Setup Nginx
+RUN ldconfig \
+    && mkdir -p /etc/nginx/conf.d \
+    && mkdir -p /etc/nginx/nginx \
+    && mkdir -p /run/nginx \
+    && mkdir -p /tmp/nginx/body \
+    && mkdir -p /var/cache/nginx \
+    && mkdir -p /var/lib/nginx/cache/public \
+    && mkdir -p /var/lib/nginx/cache/private \
+    && mkdir -p /var/log/nginx \
+    && touch /var/log/nginx/error.log \
+    && touch /var/log/nginx/access.log \
+    && ln -sf /usr/sbin/nginx /usr/local/bin/openresty \
+    && ln -sf /usr/sbin/nginx /usr/bin/openresty
+
+# Copy Certbot from builder
+COPY --from=certbot-builder /opt/certbot /opt/certbot
+ENV PATH="/opt/certbot/bin:$PATH"
+RUN ln -s /opt/certbot/bin/certbot /usr/bin/certbot
+
+# s6 overlay
+COPY docker/scripts/install-s6 /tmp/install-s6
+RUN /tmp/install-s6 "${TARGETPLATFORM}" && rm -f /tmp/install-s6
+
+EXPOSE 80 81 443
+
+WORKDIR /app
+
+# Copy pre-compiled node_modules from builder (NO native compile needed!)
+COPY --from=node-builder /build/node_modules ./node_modules
+
+# Copy backend source
+COPY app/backend ./
+
+# Copy pre-built frontend
+COPY --from=frontend-builder /build/dist ./frontend
+
+# Copy rootfs (s6 services, configs, etc.)
+COPY docker/rootfs /
+COPY --from=testca /home/step/certs/root_ca.crt /etc/ssl/certs/NginxProxyManager.crt
+
+# Cleanup dev config
+RUN rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
+    && chmod 644 /etc/logrotate.d/nginx-proxy-manager
+
+# Smoke test
+RUN nginx -t && openresty -V
+
+VOLUME [ "/data" ]
+ENTRYPOINT [ "/init" ]
+
+LABEL org.label-schema.schema-version="1.0" \
+    org.label-schema.license="MIT" \
+    org.label-schema.name="nginx-proxy-manager-unified" \
+    org.label-schema.description="Unified Docker container for Nginx Proxy Manager" \
+    org.label-schema.url="https://github.com/markd3ng/nginx-proxy-manager-unified" \
+    org.label-schema.vcs-url="https://github.com/markd3ng/nginx-proxy-manager-unified.git"

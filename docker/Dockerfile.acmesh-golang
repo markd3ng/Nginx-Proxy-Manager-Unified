@@ -1,0 +1,40 @@
+ARG ACMESH_IMAGE=markd3ng/nginx-full:acmesh
+FROM golang:latest AS go
+FROM $ACMESH_IMAGE AS final
+ARG ACMESH_IMAGE
+ARG TARGETPLATFORM
+
+LABEL maintainer="Mark Deng"
+
+RUN echo "Golang: $ACMESH_IMAGE, ${TARGETPLATFORM:-linux/amd64}" >> /built-for-arch
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends wget gcc g++ make git sqlite3 jq \
+	&& apt-get clean \
+	&& rm -rf /var/lib/apt/lists/*
+
+# copy go from golang
+COPY --from=go /usr/local/go /usr/local/go
+
+ENV GOPATH=/opt/go \
+	PATH="/usr/local/go/bin:$PATH:/opt/go/bin" \
+	ACMESH_CONFIG_HOME=/data/.acme.sh/config \
+	ACMESH_HOME=/data/.acme.sh \
+	CERT_HOME=/data/.acme.sh/certs \
+	LE_CONFIG_HOME=/data/.acme.sh/config \
+	LE_WORKING_DIR=/data/.acme.sh
+
+RUN mkdir -p "$GOPATH/src" "$GOPATH/bin" \
+	&& chmod -R 777 "$GOPATH" \
+	&& echo "====> ${TARGETPLATFORM}: $(go version)"
+
+WORKDIR /root
+COPY ./files/.bashrc.acmesh-golang /root/.bashrc
+
+# Gotools
+COPY ./scripts/install-gotools /tmp/install-gotools
+RUN /tmp/install-gotools
+
+LABEL org.label-schema.cmd="docker run --rm -ti markd3ng/nginx-full:acmesh-golang"

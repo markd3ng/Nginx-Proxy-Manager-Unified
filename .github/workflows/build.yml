@@ -1,0 +1,143 @@
+name: Build Unified Image
+
+on:
+  push:
+    branches: [main, develop]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      nginx_version:
+        description: 'Nginx version to use (leave empty for latest)'
+        required: false
+        type: string
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  resolve-versions:
+    name: Resolve Versions
+    runs-on: ubuntu-latest
+    outputs:
+      nginx_version: ${{ steps.nginx.outputs.version }}
+      nginx_encoded_tag: ${{ steps.nginx.outputs.encoded_tag }}
+      app_version: ${{ steps.app.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Get Nginx Version
+        id: nginx
+        run: |
+          if [ -n "${{ inputs.nginx_version }}" ]; then
+            VERSION="${{ inputs.nginx_version }}"
+          else
+            FULL_TAG=$(git ls-remote --tags --refs --sort='v:refname' https://github.com/markd3ng/nginx-builder-ng.git | grep -oE "nginx-mainline-mk/[0-9.]+(-[0-9]+)?" | tail -n1)
+            VERSION=${FULL_TAG#nginx-mainline-mk/}
+          fi
+          ENCODED_TAG=$(echo "nginx-mainline-mk/$VERSION" | sed 's/\//%2F/g')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "encoded_tag=$ENCODED_TAG" >> $GITHUB_OUTPUT
+          
+      - name: Get App Version
+        id: app
+        run: |
+          VERSION=$(grep -m1 '"version":' app/backend/package.json | cut -d '"' -f 4)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: resolve-versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+          - platform: linux/arm64
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,suffix=-${{ matrix.arch }}
+            type=raw,value=latest,enable={{is_default_branch}},suffix=-${{ matrix.arch }}
+            
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            NGINX_VERSION=${{ needs.resolve-versions.outputs.nginx_version }}
+            NGINX_ENCODED_TAG=${{ needs.resolve-versions.outputs.nginx_encoded_tag }}
+            BUILD_VERSION=${{ needs.resolve-versions.outputs.app_version }}
+            BUILD_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+          cache-from: type=gha,scope=build-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=build-${{ matrix.arch }}
+
+  merge:
+    name: Create Multi-arch Manifest
+    needs: [resolve-versions, build]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    permissions:
+      packages: write
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=v${{ needs.resolve-versions.outputs.app_version }}-${{ github.run_number }}
+            
+      - name: Create manifest
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          
+          TAG_FLAGS=""
+          for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
+            TAG_FLAGS="$TAG_FLAGS -t $tag"
+          done
+          
+          docker buildx imagetools create $TAG_FLAGS \
+            ${IMAGE}:${VERSION}-amd64 \
+            ${IMAGE}:${VERSION}-arm64
