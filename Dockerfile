@@ -167,14 +167,18 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dpkg/status-old
 
-# Install Node.js runtime only (no build tools)
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && npm install -g yarn \
-    && npm cache clean --force \
-    && ln -sf /usr/bin/python3 /usr/bin/python
+# Install Node.js and Yarn from tarballs (smaller than apt package)
+ARG NODE_VERSION=v22.13.1
+ARG YARN_VERSION=1.22.22
+RUN curl -fsSL https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz \
+    | tar -xJ -C /usr/local --strip-components=1 --no-same-owner \
+    && curl -fsSL https://yarnpkg.com/downloads/${YARN_VERSION}/yarn-v${YARN_VERSION}.tar.gz \
+    | tar -xz -C /opt \
+    && ln -sf /opt/yarn-v${YARN_VERSION}/bin/yarn /usr/local/bin/yarn \
+    && ln -sf /opt/yarn-v${YARN_VERSION}/bin/yarnpkg /usr/local/bin/yarnpkg \
+    && ln -sf /usr/local/bin/node /usr/local/bin/nodejs \
+    && ln -sf /usr/bin/python3 /usr/bin/python \
+    && rm -rf /usr/local/include/node /usr/local/share/doc /usr/local/share/man
 
 # Create npm user/group (required by nginx.conf)
 RUN groupadd -g 1000 npm \
