@@ -275,13 +275,14 @@ RUN mkdir -p /data/logs \
     && mkdir -p /data/nginx/dead_host \
     && mkdir -p /data/nginx/temp \
     && mkdir -p /data/nginx/stream \
+    && mkdir -p /etc/letsencrypt \
     && touch /data/logs/fallback_error.log \
     && echo "resolver 127.0.0.11 valid=10s;" > /etc/nginx/conf.d/include/resolvers.conf
 
 # Smoke test
 RUN nginx -t && openresty -V
 
-VOLUME [ "/data" ]
+VOLUME [ "/data", "/etc/letsencrypt" ]
 HEALTHCHECK --interval=30s --timeout=3s CMD /usr/bin/check-health
 ENTRYPOINT [ "/init" ]
 
