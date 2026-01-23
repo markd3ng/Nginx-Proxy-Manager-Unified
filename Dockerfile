@@ -231,3 +231,4 @@ LABEL org.label-schema.schema-version="1.0" \
     org.label-schema.description="Unified Docker container for Nginx Proxy Manager" \
     org.label-schema.url="https://github.com/markd3ng/nginx-proxy-manager-unified" \
     org.label-schema.vcs-url="https://github.com/markd3ng/nginx-proxy-manager-unified.git"
+# Trigger CI
