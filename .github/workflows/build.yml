@@ -98,6 +98,7 @@ jobs:
           build-args: |
             NGINX_VERSION=${{ needs.resolve-versions.outputs.nginx_version }}
             NGINX_ENCODED_TAG=${{ needs.resolve-versions.outputs.nginx_encoded_tag }}
+            NPM_VERSION=v2.13.6
             BUILD_VERSION=${{ needs.resolve-versions.outputs.app_version }}
             BUILD_COMMIT=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}

@@ -8,6 +8,7 @@
 - 🏗️ **多阶段构建** — 最终镜像不含编译工具
 - ⚡ **并行架构** — AMD64/ARM64 同时构建
 - 📦 **精简镜像** — 预估 ~600-800MB
+- 🔄 **官方代码** — 自动拉取最新官方 NPM 代码，确保功能完整性
 
 ## 目录结构
 
@@ -29,6 +30,7 @@ nginx-proxy-manager-unified/
 
 | 阶段 | 基础镜像 | 用途 |
 |------|---------|------|
+| `npm-source` | debian:trixie-slim | 拉取官方 NPM 最新代码 |
 | `node-builder` | node:22-slim | 编译 native 模块 |
 | `frontend-builder` | node:22-slim | 构建前端 |
 | `certbot-builder` | debian:trixie-slim | 构建 Certbot venv |
@@ -43,6 +45,7 @@ nginx-proxy-manager-unified/
 docker buildx build \
   --build-arg NGINX_VERSION=1.29.4-41 \
   --build-arg NGINX_ENCODED_TAG=nginx-mainline-mk%2F1.29.4-41 \
+  --build-arg NPM_VERSION=v2.13.6 \
   -t npm-unified:local .
 ```
 

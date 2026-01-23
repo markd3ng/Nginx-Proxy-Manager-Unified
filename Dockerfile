@@ -1,9 +1,25 @@
 # nginx-proxy-manager-unified
 #
 # 统一 Dockerfile: 多阶段构建
+# Stage 0: NPM Source (拉取官方最新代码)
 # Stage 1: Node modules builder (编译 native 模块)
 # Stage 2: Frontend builder
 # Stage 3: Final image (无编译工具)
+
+#############
+# Stage 0: NPM Source (拉取官方最新代码)
+#############
+FROM debian:trixie-slim AS npm-source
+
+ARG NPM_VERSION=v2.13.6
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 拉取官方 NPM 最新代码
+RUN git clone --depth 1 --branch ${NPM_VERSION} https://github.com/NginxProxyManager/nginx-proxy-manager.git /npm-source
 
 #############
 # Stage 1: Node Modules Builder
@@ -20,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # 先复制 package.json 以利用缓存
-COPY app/backend/package.json app/backend/yarn.lock ./
+COPY --from=npm-source /npm-source/backend/package.json /npm-source/backend/yarn.lock ./
 
 # 安装所有依赖并编译 native 模块
 RUN yarn install --frozen-lockfile --network-timeout 300000
@@ -36,10 +52,10 @@ FROM node:22-slim AS frontend-builder
 
 WORKDIR /build
 
-COPY app/frontend/package.json app/frontend/yarn.lock ./
+COPY --from=npm-source /npm-source/frontend/package.json /npm-source/frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile --network-timeout 300000
 
-COPY app/frontend ./
+COPY --from=npm-source /npm-source/frontend ./
 RUN yarn locale-compile && yarn build
 
 #############
@@ -219,8 +235,8 @@ WORKDIR /app
 # Copy pre-compiled node_modules from builder (NO native compile needed!)
 COPY --from=node-builder /build/node_modules ./node_modules
 
-# Copy backend source
-COPY app/backend ./
+# Copy backend source (from official NPM repo)
+COPY --from=npm-source /npm-source/backend ./
 
 # Copy pre-built frontend
 COPY --from=frontend-builder /build/dist ./frontend
