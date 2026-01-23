@@ -148,6 +148,9 @@ jobs:
     name: Integration Test
     needs: [resolve-versions, merge]
     if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/test.yml
     with:
       image_tag: ${{ github.ref_name }}
