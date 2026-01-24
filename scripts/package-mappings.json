@@ -1,0 +1,354 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Debian to Alpine Package Mappings",
+  "description": "Mapping table for converting Debian package names to their Alpine Linux equivalents for the Alpine migration project",
+  "version": "1.0.0",
+  "mappings": [
+    {
+      "debian": "build-essential",
+      "alpine": "alpine-sdk",
+      "category": "build-tools",
+      "notes": "基础构建工具集，包含 gcc, g++, make 等"
+    },
+    {
+      "debian": "python3",
+      "alpine": "python3",
+      "category": "runtime",
+      "notes": "Python 3 运行时"
+    },
+    {
+      "debian": "python3-dev",
+      "alpine": "python3-dev",
+      "category": "development",
+      "notes": "Python 开发头文件"
+    },
+    {
+      "debian": "python3-venv",
+      "alpine": "python3",
+      "category": "runtime",
+      "notes": "Alpine 的 python3 包已包含 venv 模块，无需单独安装",
+      "special": true
+    },
+    {
+      "debian": "py3-pip",
+      "alpine": "py3-pip",
+      "category": "runtime",
+      "notes": "Python 包管理器 pip"
+    },
+    {
+      "debian": "libssl-dev",
+      "alpine": "openssl-dev",
+      "category": "development",
+      "notes": "OpenSSL 开发库"
+    },
+    {
+      "debian": "openssl",
+      "alpine": "openssl",
+      "category": "runtime",
+      "notes": "OpenSSL 工具和运行时库"
+    },
+    {
+      "debian": "libffi-dev",
+      "alpine": "libffi-dev",
+      "category": "development",
+      "notes": "FFI (Foreign Function Interface) 开发库"
+    },
+    {
+      "debian": "libaugeas0",
+      "alpine": "augeas-libs",
+      "category": "runtime",
+      "notes": "Augeas 配置编辑库运行时"
+    },
+    {
+      "debian": "pkg-config",
+      "alpine": "pkgconf",
+      "category": "build-tools",
+      "notes": "包配置工具，用于编译时查找库"
+    },
+    {
+      "debian": "ca-certificates",
+      "alpine": "ca-certificates",
+      "category": "runtime",
+      "notes": "CA 证书包"
+    },
+    {
+      "debian": "curl",
+      "alpine": "curl",
+      "category": "runtime",
+      "notes": "HTTP 客户端工具"
+    },
+    {
+      "debian": "git",
+      "alpine": "git",
+      "category": "development",
+      "notes": "版本控制系统"
+    },
+    {
+      "debian": "make",
+      "alpine": "make",
+      "category": "build-tools",
+      "notes": "构建自动化工具"
+    },
+    {
+      "debian": "g++",
+      "alpine": "g++",
+      "category": "build-tools",
+      "notes": "C++ 编译器"
+    },
+    {
+      "debian": "gcc",
+      "alpine": "gcc",
+      "category": "build-tools",
+      "notes": "C 编译器"
+    },
+    {
+      "debian": "musl-dev",
+      "alpine": "musl-dev",
+      "category": "development",
+      "notes": "musl libc 开发头文件，Alpine 特有"
+    },
+    {
+      "debian": "cargo",
+      "alpine": "cargo",
+      "category": "build-tools",
+      "notes": "Rust 包管理器和构建工具"
+    },
+    {
+      "debian": "rust",
+      "alpine": "rust",
+      "category": "build-tools",
+      "notes": "Rust 编译器，用于编译 cryptography 等包"
+    },
+    {
+      "debian": "apache2-utils",
+      "alpine": "apache2-utils",
+      "category": "runtime",
+      "notes": "Apache 工具集，包含 htpasswd 等"
+    },
+    {
+      "debian": "jq",
+      "alpine": "jq",
+      "category": "runtime",
+      "notes": "JSON 处理器"
+    },
+    {
+      "debian": "libmaxminddb0",
+      "alpine": "libmaxminddb",
+      "category": "runtime",
+      "notes": "MaxMind DB 库，用于 GeoIP 功能"
+    },
+    {
+      "debian": "libxml2",
+      "alpine": "libxml2",
+      "category": "runtime",
+      "notes": "XML 解析库"
+    },
+    {
+      "debian": "libxslt1.1",
+      "alpine": "libxslt",
+      "category": "runtime",
+      "notes": "XSLT 转换库"
+    },
+    {
+      "debian": "libgd3",
+      "alpine": "gd",
+      "category": "runtime",
+      "notes": "GD 图形库，用于图像处理"
+    },
+    {
+      "debian": "libpam0g",
+      "alpine": "linux-pam",
+      "category": "runtime",
+      "notes": "PAM (Pluggable Authentication Modules) 认证库"
+    },
+    {
+      "debian": "libzstd1",
+      "alpine": "zstd-libs",
+      "category": "runtime",
+      "notes": "Zstandard 压缩库"
+    },
+    {
+      "debian": "libpcre2-8-0",
+      "alpine": "pcre2",
+      "category": "runtime",
+      "notes": "PCRE2 正则表达式库"
+    },
+    {
+      "debian": "logrotate",
+      "alpine": "logrotate",
+      "category": "runtime",
+      "notes": "日志轮转工具"
+    },
+    {
+      "debian": "tzdata",
+      "alpine": "tzdata",
+      "category": "runtime",
+      "notes": "时区数据"
+    },
+    {
+      "debian": "unzip",
+      "alpine": "unzip",
+      "category": "runtime",
+      "notes": "ZIP 解压工具"
+    },
+    {
+      "debian": "xz-utils",
+      "alpine": "xz",
+      "category": "runtime",
+      "notes": "XZ 压缩工具"
+    },
+    {
+      "debian": "bash",
+      "alpine": "bash",
+      "category": "runtime",
+      "notes": "Bash shell，Alpine 默认使用 ash，某些脚本可能需要 bash"
+    },
+    {
+      "debian": "nodejs",
+      "alpine": "nodejs",
+      "category": "runtime",
+      "notes": "Node.js 运行时，建议使用官方 node:25-alpine 镜像",
+      "special": true
+    },
+    {
+      "debian": "yarn",
+      "alpine": "yarn",
+      "category": "runtime",
+      "notes": "Yarn 包管理器，可能需要从 tarball 安装",
+      "special": true
+    },
+    {
+      "debian": "wget",
+      "alpine": "wget",
+      "category": "runtime",
+      "notes": "HTTP 下载工具"
+    },
+    {
+      "debian": "perl",
+      "alpine": "perl",
+      "category": "runtime",
+      "notes": "Perl 运行时，某些 Nginx 模块可能需要"
+    },
+    {
+      "debian": "luajit",
+      "alpine": "luajit",
+      "category": "runtime",
+      "notes": "LuaJIT 运行时，用于 Nginx Lua 模块"
+    },
+    {
+      "debian": "linux-headers",
+      "alpine": "linux-headers",
+      "category": "development",
+      "notes": "Linux 内核头文件，编译某些模块时需要"
+    },
+    {
+      "debian": "pcre2-dev",
+      "alpine": "pcre2-dev",
+      "category": "development",
+      "notes": "PCRE2 开发库"
+    },
+    {
+      "debian": "zlib-dev",
+      "alpine": "zlib-dev",
+      "category": "development",
+      "notes": "zlib 压缩库开发文件"
+    },
+    {
+      "debian": "libxslt-dev",
+      "alpine": "libxslt-dev",
+      "category": "development",
+      "notes": "XSLT 开发库"
+    },
+    {
+      "debian": "gd-dev",
+      "alpine": "gd-dev",
+      "category": "development",
+      "notes": "GD 图形库开发文件"
+    },
+    {
+      "debian": "geoip-dev",
+      "alpine": "geoip-dev",
+      "category": "development",
+      "notes": "GeoIP 开发库"
+    },
+    {
+      "debian": "libmaxminddb-dev",
+      "alpine": "libmaxminddb-dev",
+      "category": "development",
+      "notes": "MaxMind DB 开发库"
+    },
+    {
+      "debian": "perl-dev",
+      "alpine": "perl-dev",
+      "category": "development",
+      "notes": "Perl 开发文件"
+    },
+    {
+      "debian": "readline-dev",
+      "alpine": "readline-dev",
+      "category": "development",
+      "notes": "Readline 库开发文件"
+    },
+    {
+      "debian": "ncurses-dev",
+      "alpine": "ncurses-dev",
+      "category": "development",
+      "notes": "ncurses 库开发文件"
+    },
+    {
+      "debian": "zstd-dev",
+      "alpine": "zstd-dev",
+      "category": "development",
+      "notes": "Zstandard 压缩库开发文件"
+    },
+    {
+      "debian": "libxml2-dev",
+      "alpine": "libxml2-dev",
+      "category": "development",
+      "notes": "XML 库开发文件"
+    }
+  ],
+  "special_cases": [
+    {
+      "case": "python3-venv",
+      "description": "Alpine 的 python3 包已包含 venv 模块，无需单独安装 python3-venv 包",
+      "action": "使用 python3 包即可"
+    },
+    {
+      "case": "nodejs",
+      "description": "建议使用官方 node:25-alpine 镜像而不是通过 apk 安装 nodejs",
+      "action": "在 Dockerfile 中使用 FROM node:25-alpine"
+    },
+    {
+      "case": "yarn",
+      "description": "可以通过 apk 安装 yarn 包，或从官方 tarball 安装以获得更小的镜像大小",
+      "action": "根据需要选择安装方式"
+    },
+    {
+      "case": "build-essential",
+      "description": "Debian 的 build-essential 是一个元包，包含多个构建工具。Alpine 的 alpine-sdk 提供类似功能",
+      "action": "使用 alpine-sdk 替代"
+    },
+    {
+      "case": "rust-toolchain",
+      "description": "编译 Python cryptography 包需要 Rust 工具链（cargo 和 rust）",
+      "action": "安装 cargo 和 rust 包"
+    }
+  ],
+  "command_mappings": {
+    "apt-get update": "apk update",
+    "apt-get install -y": "apk add --no-cache",
+    "apt-get install --no-install-recommends -y": "apk add --no-cache",
+    "apt-get clean": "",
+    "rm -rf /var/lib/apt/lists/*": "rm -rf /var/cache/apk/*"
+  },
+  "notes": [
+    "Alpine Linux 使用 musl libc 而不是 glibc，某些预编译的二进制文件可能不兼容",
+    "Alpine 的包名称通常更简洁，去掉了版本号后缀（如 libxml2 而不是 libxml2-2.9）",
+    "开发包在 Alpine 中通常以 -dev 后缀命名，与 Debian 类似",
+    "运行时库包在 Alpine 中可能有不同的命名约定（如 zstd-libs 而不是 libzstd1）",
+    "apk 默认不安装推荐包，因此 --no-install-recommends 标志不需要",
+    "apk add --no-cache 会在安装后自动清理缓存，无需单独的清理命令",
+    "某些 Debian 包在 Alpine 中可能不存在，需要寻找替代方案或从源代码编译"
+  ]
+}

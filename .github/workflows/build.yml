@@ -49,8 +49,8 @@ jobs:
           VERSION=$(grep -m1 '"version":' app/backend/package.json | cut -d '"' -f 4)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-  build:
-    name: Build ${{ matrix.arch }}
+  build-alpine:
+    name: Build Alpine ${{ matrix.arch }}
     needs: resolve-versions
     runs-on: ubuntu-latest
     permissions:
@@ -62,9 +62,8 @@ jobs:
         include:
           - platform: linux/amd64
             arch: amd64
-          # ARM64 temporarily disabled for faster builds
-          # - platform: linux/arm64
-          #   arch: arm64
+          - platform: linux/arm64
+            arch: arm64
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-qemu-action@v3
@@ -84,8 +83,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=ref,event=branch,suffix=-${{ matrix.arch }}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }},suffix=-${{ matrix.arch }}
+            type=ref,event=branch,suffix=-alpine-${{ matrix.arch }}
+            type=raw,value=latest-alpine,enable=${{ github.ref == 'refs/heads/main' }},suffix=-${{ matrix.arch }}
             
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -102,12 +101,145 @@ jobs:
             BUILD_VERSION=${{ needs.resolve-versions.outputs.app_version }}
             BUILD_COMMIT=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
-          cache-from: type=gha,scope=build-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=build-${{ matrix.arch }}
+          cache-from: type=gha,scope=build-alpine-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=build-alpine-${{ matrix.arch }}
+
+  build-debian:
+    name: Build Debian ${{ matrix.arch }} (Rollback)
+    needs: resolve-versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+          - platform: linux/arm64
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,suffix=-debian-${{ matrix.arch }}
+            type=raw,value=latest-debian,enable=${{ github.ref == 'refs/heads/main' }},suffix=-${{ matrix.arch }}
+            
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.debian-backup
+          platforms: ${{ matrix.platform }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            NGINX_VERSION=${{ needs.resolve-versions.outputs.nginx_version }}
+            NGINX_ENCODED_TAG=${{ needs.resolve-versions.outputs.nginx_encoded_tag }}
+            NPM_VERSION=v2.13.6
+            BUILD_VERSION=${{ needs.resolve-versions.outputs.app_version }}
+            BUILD_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+          cache-from: type=gha,scope=build-debian-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=build-debian-${{ matrix.arch }}
+
+  merge-alpine:
+    name: Create Alpine Multi-arch Manifest
+    needs: [resolve-versions, build-alpine]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    permissions:
+      packages: write
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,suffix=-alpine
+            type=raw,value=latest-alpine,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=v${{ needs.resolve-versions.outputs.app_version }}-${{ github.run_number }}-alpine
+            
+      - name: Create manifest
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          
+          TAG_FLAGS=""
+          for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
+            TAG_FLAGS="$TAG_FLAGS -t $tag"
+          done
+          
+          docker buildx imagetools create $TAG_FLAGS \
+            ${IMAGE}:${VERSION}-alpine-amd64 \
+            ${IMAGE}:${VERSION}-alpine-arm64
+
+  merge-debian:
+    name: Create Debian Multi-arch Manifest (Rollback)
+    needs: [resolve-versions, build-debian]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    permissions:
+      packages: write
+    steps:
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,suffix=-debian
+            type=raw,value=latest-debian,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=v${{ needs.resolve-versions.outputs.app_version }}-${{ github.run_number }}-debian
+            
+      - name: Create manifest
+        run: |
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          
+          TAG_FLAGS=""
+          for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
+            TAG_FLAGS="$TAG_FLAGS -t $tag"
+          done
+          
+          docker buildx imagetools create $TAG_FLAGS \
+            ${IMAGE}:${VERSION}-debian-amd64 \
+            ${IMAGE}:${VERSION}-debian-arm64
 
   merge:
-    name: Create Multi-arch Manifest
-    needs: [resolve-versions, build]
+    name: Create Default Multi-arch Manifest (Alpine)
+    needs: [resolve-versions, build-alpine]
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     permissions:
@@ -140,12 +272,44 @@ jobs:
             TAG_FLAGS="$TAG_FLAGS -t $tag"
           done
           
-          # ARM64 temporarily disabled
           docker buildx imagetools create $TAG_FLAGS \
-            ${IMAGE}:${VERSION}-amd64
+            ${IMAGE}:${VERSION}-alpine-amd64 \
+            ${IMAGE}:${VERSION}-alpine-arm64
+
+  test-alpine:
+    name: Integration Test (Alpine)
+    needs: [resolve-versions, merge-alpine]
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/test.yml
+    with:
+      image_tag: ${{ github.ref_name }}-alpine
+      test_nginx_modules: true
+      test_npm_api: true
+      test_proxy_creation: true
+      verbose: false
+    secrets: inherit
+
+  test-debian:
+    name: Integration Test (Debian - Rollback)
+    needs: [resolve-versions, merge-debian]
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/test.yml
+    with:
+      image_tag: ${{ github.ref_name }}-debian
+      test_nginx_modules: true
+      test_npm_api: true
+      test_proxy_creation: true
+      verbose: false
+    secrets: inherit
 
   test:
-    name: Integration Test
+    name: Integration Test (Default - Alpine)
     needs: [resolve-versions, merge]
     if: github.event_name != 'pull_request'
     permissions:

@@ -9,14 +9,13 @@
 #############
 # Stage 0: NPM Source (拉取官方最新代码)
 #############
-FROM debian:trixie-slim AS npm-source
+FROM alpine:3.19 AS npm-source
 
 ARG NPM_VERSION=v2.13.6
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apk add --no-cache \
     git \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    ca-certificates
 
 # 拉取官方 NPM 最新代码
 RUN git clone --depth 1 --branch ${NPM_VERSION} https://github.com/NginxProxyManager/nginx-proxy-manager.git /npm-source
@@ -34,16 +33,15 @@ RUN if [ -f /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf ];
 #############
 # Stage 1: Node Modules Builder
 #############
-FROM node:25-slim AS node-builder
+FROM node:25-alpine AS node-builder
 
 WORKDIR /build
 
 # 安装编译 native 模块所需的工具
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apk add --no-cache \
     python3 \
     make \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
+    g++
 
 # 先复制 package.json 以利用缓存
 COPY --from=npm-source /npm-source/backend/package.json /npm-source/backend/yarn.lock ./
@@ -58,7 +56,7 @@ RUN yarn install --production --frozen-lockfile --network-timeout 300000 \
 #############
 # Stage 2: Frontend Builder
 #############
-FROM node:25-slim AS frontend-builder
+FROM node:25-alpine AS frontend-builder
 
 WORKDIR /build
 
@@ -71,27 +69,23 @@ RUN yarn locale-compile && yarn build
 #############
 # Stage 3: Certbot Builder (Python venv)
 #############
-FROM debian:trixie-slim AS certbot-builder
+FROM alpine:3.19 AS certbot-builder
 
-ENV DEBIAN_FRONTEND=noninteractive
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+RUN apk add --no-cache \
     ca-certificates \
     curl \
-    libaugeas0 \
+    augeas-libs \
     libffi-dev \
-    libssl-dev \
+    openssl-dev \
     openssl \
-    pkg-config \
+    pkgconf \
     python3 \
     python3-dev \
-    python3-venv \
-    && rm -rf /var/lib/apt/lists/*
-
-# Rust for cryptography
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-ENV PATH="/root/.cargo/bin:$PATH"
+    py3-pip \
+    gcc \
+    musl-dev \
+    cargo \
+    rust
 
 # Build certbot in venv
 RUN python3 -m venv /opt/certbot/
@@ -111,20 +105,21 @@ RUN curl -L 'https://bootstrap.pypa.io/get-pip.py' | python3 \
 #############
 # Stage 4: Nginx Downloader
 #############
-FROM debian:trixie-slim AS nginx-downloader
+FROM alpine:3.19 AS nginx-downloader
 
 ARG TARGETARCH
 ARG NGINX_VERSION
+ARG BUILD_NUMBER
 ARG NGINX_ENCODED_TAG
 ARG NGINX_RELEASE_URL="https://github.com/markd3ng/nginx-builder-ng/releases/download/${NGINX_ENCODED_TAG}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ca-certificates
 
-ADD ${NGINX_RELEASE_URL}/sha256sums-${TARGETARCH}.txt /tmp/sha256sums.txt
-ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
+ADD ${NGINX_RELEASE_URL}/sha256sums-alpine-${TARGETARCH}.txt /tmp/sha256sums.txt
+ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-${BUILD_NUMBER}-alpine-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
 
 RUN cd /tmp \
-    && grep "nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
+    && grep "nginx-mainline-mk-${NGINX_VERSION}-${BUILD_NUMBER}-alpine-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
     && rm sha256sums.txt
 
 ADD ${NGINX_RELEASE_URL}/expected_modules.txt /tmp/expected_modules.txt
@@ -137,7 +132,7 @@ FROM nginxproxymanager/testca AS testca
 #############
 # Final Stage: Production Image
 #############
-FROM debian:trixie-slim AS final
+FROM alpine:3.19 AS final
 
 LABEL maintainer="Mark Deng"
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -159,52 +154,40 @@ ENV SUPPRESS_NO_CONFIG_WARNING=1 \
     NPM_BUILD_COMMIT="${BUILD_COMMIT}" \
     NPM_BUILD_DATE="${BUILD_DATE}" \
     NODE_OPTIONS="--openssl-legacy-provider" \
-    DEBIAN_FRONTEND=noninteractive \
     PUID=1000 \
     PGID=1000
 
 # Runtime dependencies only (NO build tools!)
 RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
+    && apk add --no-cache \
     apache2-utils \
     ca-certificates \
     curl \
     jq \
-    libmaxminddb0 \
+    libmaxminddb \
     libxml2 \
-    libxslt1.1 \
-    libgd3 \
-    libpam0g \
-    libzstd1 \
-    libpcre2-8-0 \
+    libxslt \
+    gd \
+    linux-pam \
+    zstd-libs \
+    pcre2 \
     logrotate \
     openssl \
-    python3 \
-    python3-venv \
+    perl \
     tzdata \
+    luajit \
+    python3 \
     unzip \
-    xz-utils \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dpkg/status-old
-
-# Install Node.js and Yarn from tarballs (smaller than apt package)
-ARG NODE_VERSION=v22.13.1
-ARG YARN_VERSION=1.22.22
-RUN curl -fsSL https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz \
-    | tar -xJ -C /usr/local --strip-components=1 --no-same-owner \
-    && curl -fsSL https://yarnpkg.com/downloads/${YARN_VERSION}/yarn-v${YARN_VERSION}.tar.gz \
-    | tar -xz -C /opt \
-    && ln -sf /opt/yarn-v${YARN_VERSION}/bin/yarn /usr/local/bin/yarn \
-    && ln -sf /opt/yarn-v${YARN_VERSION}/bin/yarnpkg /usr/local/bin/yarnpkg \
-    && ln -sf /usr/local/bin/node /usr/local/bin/nodejs \
-    && ln -sf /usr/bin/python3 /usr/bin/python \
-    && rm -rf /usr/local/include/node /usr/local/share/doc /usr/local/share/man
+    xz \
+    bash \
+    nodejs \
+    yarn \
+    && rm -rf /var/cache/apk/* \
+    && ln -sf /usr/bin/python3 /usr/bin/python
 
 # Create npm user/group (required by nginx.conf)
-RUN groupadd -g 1000 npm \
-    && useradd -u 1000 -g npm -d /home/npm -m npm
+RUN addgroup -g 1000 npm \
+    && adduser -u 1000 -G npm -h /home/npm -D npm
 
 # Copy Nginx from downloader
 COPY --from=nginx-downloader /tmp/nginx.tar.gz /tmp/nginx.tar.gz
@@ -213,7 +196,7 @@ COPY --from=nginx-downloader /tmp/expected_modules.txt /etc/nginx/modules/expect
 RUN tar -xzf /tmp/nginx.tar.gz -C / && rm /tmp/nginx.tar.gz
 
 # Setup Nginx
-RUN ldconfig \
+RUN ldconfig /usr/local/lib/ \
     && mkdir -p /etc/nginx/conf.d \
     && mkdir -p /etc/nginx/conf.d/include \
     && mkdir -p /etc/nginx/nginx \
