@@ -109,17 +109,16 @@ FROM alpine:3.19 AS nginx-downloader
 
 ARG TARGETARCH
 ARG NGINX_VERSION
-ARG BUILD_NUMBER
 ARG NGINX_ENCODED_TAG
 ARG NGINX_RELEASE_URL="https://github.com/markd3ng/nginx-builder-ng/releases/download/${NGINX_ENCODED_TAG}"
 
 RUN apk add --no-cache ca-certificates
 
 ADD ${NGINX_RELEASE_URL}/sha256sums-alpine-${TARGETARCH}.txt /tmp/sha256sums.txt
-ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-${BUILD_NUMBER}-alpine-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
+ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-alpine-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
 
 RUN cd /tmp \
-    && grep "nginx-mainline-mk-${NGINX_VERSION}-${BUILD_NUMBER}-alpine-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
+    && grep "nginx-mainline-mk-${NGINX_VERSION}-alpine-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
     && rm sha256sums.txt
 
 ADD ${NGINX_RELEASE_URL}/expected_modules.txt /tmp/expected_modules.txt
