@@ -134,7 +134,6 @@ FROM nginxproxymanager/testca AS testca
 FROM alpine:3.19 AS final
 
 LABEL maintainer="Mark Deng"
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG TARGETPLATFORM
 ARG TARGETARCH
@@ -155,6 +154,12 @@ ENV SUPPRESS_NO_CONFIG_WARNING=1 \
     NODE_OPTIONS="--openssl-legacy-provider" \
     PUID=1000 \
     PGID=1000
+
+# Install bash first (required for SHELL directive)
+RUN apk add --no-cache bash
+
+# Set shell to bash with pipefail
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Runtime dependencies only (NO build tools!)
 RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
@@ -178,7 +183,6 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     python3 \
     unzip \
     xz \
-    bash \
     nodejs \
     yarn \
     && rm -rf /var/cache/apk/* \
