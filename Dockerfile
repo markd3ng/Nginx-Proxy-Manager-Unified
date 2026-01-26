@@ -185,6 +185,8 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     xz \
     nodejs \
     yarn \
+    sqlite \
+    sqlite-dev \
     && rm -rf /var/cache/apk/* \
     && ln -sf /usr/bin/python3 /usr/bin/python
 
@@ -249,6 +251,7 @@ RUN find /etc/s6-overlay -name "*.sh" -exec chmod +x {} \; \
     && find /etc/s6-overlay -name 'finish' -exec chmod +x {} \; \
     && chmod +x /usr/bin/common.sh \
     && chmod +x /usr/bin/check-health \
+    && chmod +x /usr/bin/check-backend-health \
     && rm -rf /etc/s6-overlay/s6-rc.d/user/contents.d/frontend /etc/nginx/conf.d/dev.conf \
     && chmod 644 /etc/logrotate.d/nginx-proxy-manager
 

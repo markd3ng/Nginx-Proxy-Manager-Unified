@@ -1,11 +1,27 @@
 #!/bin/bash
 
-OK=$(curl --silent http://127.0.0.1:81/api/ | jq --raw-output '.status')
+# Enhanced health check with Alpine-specific debugging
+set -e
+
+# First check if backend process is running
+if ! pgrep -f "node.*index.js" >/dev/null 2>&1; then
+    echo "BACKEND PROCESS NOT RUNNING"
+    exit 1
+fi
+
+# Check if backend is responding internally
+if ! curl -sf http://127.0.0.1:3000/api/ -o /dev/null --max-time 3 2>/dev/null; then
+    echo "BACKEND API NOT RESPONDING"
+    exit 1
+fi
+
+# Check main API endpoint
+OK=$(curl --silent --max-time 5 http://127.0.0.1:81/api/ 2>/dev/null | jq --raw-output '.status' 2>/dev/null || echo "ERROR")
 
 if [ "$OK" == "OK" ]; then
 	echo "OK"
 	exit 0
 else
-	echo "NOT OK"
+	echo "NOT OK - API Status: $OK"
 	exit 1
 fi

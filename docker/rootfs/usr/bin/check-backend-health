@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# Backend health check script for Alpine compatibility
+set -e
+
+# Check if backend process is running
+if ! pgrep -f "node.*index.js" >/dev/null 2>&1; then
+    echo "Backend Node.js process not found"
+    exit 1
+fi
+
+# Check if backend is responding on port 3000
+if ! curl -sf http://localhost:3000/api/ -o /dev/null --max-time 5; then
+    echo "Backend API not responding on port 3000"
+    exit 1
+fi
+
+echo "Backend health check passed"
+exit 0

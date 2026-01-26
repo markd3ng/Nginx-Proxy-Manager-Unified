@@ -86,6 +86,7 @@ jobs:
             -e INITIAL_ADMIN_EMAIL=admin@example.com \
             -e INITIAL_ADMIN_PASSWORD=changeme123 \
             -e DISABLE_IPV6=true \
+            -e DEBUG=true \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
           
           echo "等待容器启动..."
@@ -531,6 +532,28 @@ jobs:
           docker exec npm-unified-test df -h >> diagnostics.txt 2>&1 || true
           docker exec npm-unified-test ps aux >> diagnostics.txt 2>&1 || true
           
+          # Alpine-specific debugging
+          echo "=== Alpine 版本信息 ===" >> diagnostics.txt
+          docker exec npm-unified-test cat /etc/alpine-release >> diagnostics.txt 2>&1 || true
+          
+          # Node.js 和 SQLite 状态
+          echo "=== Node.js 和 SQLite 状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test node --version >> diagnostics.txt 2>&1 || true
+          docker exec npm-unified-test sqlite3 --version >> diagnostics.txt 2>&1 || true
+          docker exec npm-unified-test ls -la /data/ >> diagnostics.txt 2>&1 || true
+          
+          # 检查后端进程
+          echo "=== 后端进程状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test pgrep -f "node.*index.js" >> diagnostics.txt 2>&1 || echo "Backend process not found" >> diagnostics.txt
+          
+          # 检查端口监听
+          echo "=== 端口监听状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test netstat -tlnp >> diagnostics.txt 2>&1 || true
+          
+          # s6-overlay 服务状态
+          echo "=== s6-overlay 服务状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test s6-rc -a list >> diagnostics.txt 2>&1 || true
+          
           # Nginx 状态
           echo "=== Nginx 状态 ===" >> diagnostics.txt
           docker exec npm-unified-test nginx -T >> diagnostics.txt 2>&1 || true
@@ -538,6 +561,11 @@ jobs:
           # NPM 数据目录
           echo "=== NPM 数据目录 ===" >> diagnostics.txt
           docker exec npm-unified-test find /data -type f -name "*.conf" | head -10 >> diagnostics.txt 2>&1 || true
+          
+          # 检查数据库文件
+          echo "=== 数据库文件状态 ===" >> diagnostics.txt
+          docker exec npm-unified-test ls -la /data/database.sqlite >> diagnostics.txt 2>&1 || echo "Database file not found" >> diagnostics.txt
+          docker exec npm-unified-test ls -la /data/keys.json >> diagnostics.txt 2>&1 || echo "Keys file not found" >> diagnostics.txt
           
           echo "::endgroup::"
 
