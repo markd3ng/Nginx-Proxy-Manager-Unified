@@ -27,13 +27,13 @@ RUN sed -i 's/error_log off;/error_log \/dev\/null;/g' /npm-source/backend/inter
 # 修复官方代码中可能存在的其他 nginx 配置问题
 # 修复 log_format 中 $server 变量在 http 级别不存在的问题（如果存在）
 RUN if [ -f /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf ]; then \
-        sed -i 's/\[Sent-to \$server\]/[Sent-to -]/g' /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf; \
+    sed -i 's/\[Sent-to \$server\]/[Sent-to -]/g' /npm-source/docker/rootfs/etc/nginx/conf.d/include/log-proxy.conf; \
     fi
 
 #############
 # Stage 1: Node Modules Builder
 #############
-FROM node:25-alpine AS node-builder
+FROM node:20-alpine AS node-builder
 
 WORKDIR /build
 
@@ -56,7 +56,7 @@ RUN yarn install --production --frozen-lockfile --network-timeout 300000 \
 #############
 # Stage 2: Frontend Builder
 #############
-FROM node:25-alpine AS frontend-builder
+FROM node:20-alpine AS frontend-builder
 
 WORKDIR /build
 
