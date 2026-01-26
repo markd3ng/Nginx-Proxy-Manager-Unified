@@ -9,13 +9,29 @@ cd /app || exit 1
 
 log_info 'Starting backend ...'
 
+# Debug: Print environment and paths
+if [ "${DEBUG:-}" = 'true' ]; then
+	log_info "PUID=$PUID, PGID=$PGID"
+	log_info "NPMHOME=$NPMHOME"
+	log_info "NODE_ENV=$NODE_ENV"
+	log_info "Current directory: $(pwd)"
+	log_info "Node version: $(node --version)"
+	log_info "Checking index.js: $(ls -la index.js 2>&1 || echo 'NOT FOUND')"
+fi
+
 if [ "${DEVELOPMENT:-}" = 'true' ]; then
 	s6-setuidgid "$PUID:$PGID" yarn install
 	exec s6-setuidgid "$PUID:$PGID" bash -c "export HOME=$NPMHOME;node --max_old_space_size=250 --abort_on_uncaught_exception node_modules/nodemon/bin/nodemon.js"
 else
 	while :
 	do
-		s6-setuidgid "$PUID:$PGID" bash -c "export HOME=$NPMHOME;node --abort_on_uncaught_exception --max_old_space_size=250 index.js"
+		log_info "Attempting to start Node.js backend..."
+		s6-setuidgid "$PUID:$PGID" bash -c "export HOME=$NPMHOME;node --abort_on_uncaught_exception --max_old_space_size=250 index.js" || {
+			log_error "Backend crashed with exit code $?, restarting in 5 seconds..."
+			sleep 5
+			continue
+		}
+		log_error "Backend exited unexpectedly, restarting in 1 second..."
 		sleep 1
 	done
 fi
