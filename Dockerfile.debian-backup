@@ -120,12 +120,12 @@ ARG NGINX_RELEASE_URL="https://github.com/markd3ng/nginx-builder-ng/releases/dow
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 
-# Use Alpine binaries (statically linked, compatible with Debian)
-ADD ${NGINX_RELEASE_URL}/sha256sums-alpine-${TARGETARCH}.txt /tmp/sha256sums.txt
-ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-alpine-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
+# Use Debian/glibc binaries (correct for Debian base image)
+ADD ${NGINX_RELEASE_URL}/sha256sums-debian-${TARGETARCH}.txt /tmp/sha256sums.txt
+ADD ${NGINX_RELEASE_URL}/nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz /tmp/nginx.tar.gz
 
 RUN cd /tmp \
-    && grep "nginx-mainline-mk-${NGINX_VERSION}-alpine-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
+    && grep "nginx-mainline-mk-${NGINX_VERSION}-linux-${TARGETARCH}.tar.gz" sha256sums.txt | sed 's/nginx-mainline-mk.*\.tar\.gz/nginx.tar.gz/' | sha256sum -c - \
     && rm sha256sums.txt
 
 ADD ${NGINX_RELEASE_URL}/expected_modules.txt /tmp/expected_modules.txt
@@ -186,7 +186,6 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
     tzdata \
     unzip \
     xz-utils \
-    musl \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /var/cache/* /var/log/* /tmp/* /var/lib/dpkg/status-old
