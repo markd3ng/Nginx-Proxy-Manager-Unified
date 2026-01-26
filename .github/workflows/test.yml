@@ -686,11 +686,18 @@ jobs:
         if: always()
         run: cat test_report.md >> $GITHUB_STEP_SUMMARY
 
+      - name: Generate Artifact Name
+        if: always()
+        id: artifact_name
+        run: |
+          SAFE_TAG=$(echo "${{ inputs.image_tag }}" | tr '/' '-')
+          echo "name=npm-unified-test-report-${{ github.run_number }}-${SAFE_TAG}" >> $GITHUB_OUTPUT
+
       - name: Upload Test Artifacts
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: npm-unified-test-report-${{ github.run_number }}
+          name: ${{ steps.artifact_name.outputs.name }}
           path: |
             test_report.md
             container_logs.txt
