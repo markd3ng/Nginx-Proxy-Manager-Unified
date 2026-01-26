@@ -3,17 +3,34 @@
 # Backend health check script for Alpine compatibility
 set -e
 
+# Enhanced logging function
+log_backend_health() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] BACKEND_HEALTH: $1"
+}
+
+log_backend_health "Starting backend health check..."
+
 # Check if backend process is running
 if ! pgrep -f "node.*index.js" >/dev/null 2>&1; then
-    echo "Backend Node.js process not found"
+    log_backend_health "Backend Node.js process not found"
+    log_backend_health "Current processes:"
+    ps aux | grep -E "(node|npm)" || true
     exit 1
 fi
+
+log_backend_health "Backend Node.js process is running"
 
 # Check if backend is responding on port 3000
+log_backend_health "Testing backend API on port 3000..."
 if ! curl -sf http://localhost:3000/api/ -o /dev/null --max-time 5; then
-    echo "Backend API not responding on port 3000"
+    log_backend_health "Backend API not responding on port 3000"
+    log_backend_health "Port 3000 status:"
+    netstat -tlnp | grep :3000 || ss -tlnp | grep :3000 || true
+    log_backend_health "Recent backend logs:"
+    tail -10 /data/logs/backend.log 2>/dev/null || true
     exit 1
 fi
 
+log_backend_health "Backend health check passed"
 echo "Backend health check passed"
 exit 0

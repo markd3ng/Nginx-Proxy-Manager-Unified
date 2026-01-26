@@ -24,7 +24,7 @@ log_info "Checking /data directory: $(ls -la /data 2>&1 || echo 'NOT FOUND')"
 log_info "Checking /data permissions: $(stat -c '%a %U:%G' /data 2>&1 || echo 'STAT FAILED')"
 
 # Ensure database directory exists and has correct permissions
-mkdir -p /data
+mkdir -p /data/logs
 chown -R "$PUID:$PGID" /data
 chmod 755 /data
 
@@ -57,19 +57,67 @@ if ! node -e "require('sqlite3'); console.log('SQLite3 module OK')"; then
 	exit 1
 fi
 
+# Test database connectivity
+log_info "Testing database connectivity..."
+if ! node -e "
+const sqlite3 = require('sqlite3');
+const db = new sqlite3.Database('/data/test.db', (err) => {
+  if (err) {
+    console.error('Database connection failed:', err.message);
+    process.exit(1);
+  }
+  console.log('Database connection OK');
+  db.close();
+});
+" 2>&1; then
+	log_error "Database connectivity test failed!"
+	exit 1
+fi
+rm -f /data/test.db
+
+# Test critical Node.js modules
+log_info "Testing critical Node.js modules..."
+if ! node -e "
+try {
+  require('knex');
+  require('bcryptjs');
+  require('jsonwebtoken');
+  require('express');
+  console.log('Critical modules OK');
+} catch (e) {
+  console.error('Module test failed:', e.message);
+  process.exit(1);
+}
+" 2>&1; then
+	log_error "Critical modules test failed!"
+	exit 1
+fi
+
 if [ "${DEVELOPMENT:-}" = 'true' ]; then
 	s6-setuidgid "$PUID:$PGID" yarn install
 	exec s6-setuidgid "$PUID:$PGID" bash -c "export HOME=$NPMHOME;node --max_old_space_size=250 --abort_on_uncaught_exception node_modules/nodemon/bin/nodemon.js"
 else
 	# Enhanced startup with better error handling and logging
 	RESTART_COUNT=0
-	MAX_RESTARTS=10
+	MAX_RESTARTS=3
 	
 	while [ $RESTART_COUNT -lt $MAX_RESTARTS ]; do
 		log_info "Starting Node.js backend (attempt $((RESTART_COUNT + 1))/$MAX_RESTARTS)..."
 		
-		# Capture both stdout and stderr for better debugging
-		if s6-setuidgid "$PUID:$PGID" bash -c "export HOME=$NPMHOME; node --abort_on_uncaught_exception --max_old_space_size=250 index.js" 2>&1; then
+		# Create log file for backend output
+		BACKEND_LOG="/data/logs/backend.log"
+		touch "$BACKEND_LOG"
+		chown "$PUID:$PGID" "$BACKEND_LOG"
+		
+		# Start backend with comprehensive logging and error capture
+		if s6-setuidgid "$PUID:$PGID" bash -c "
+			export HOME=$NPMHOME
+			export DEBUG=*
+			export NODE_OPTIONS='--openssl-legacy-provider --max_old_space_size=250'
+			
+			# Redirect all output to log file and console
+			exec node --abort_on_uncaught_exception index.js 2>&1 | tee -a '$BACKEND_LOG'
+		"; then
 			log_info "Backend started successfully"
 			break
 		else
@@ -77,7 +125,13 @@ else
 			RESTART_COUNT=$((RESTART_COUNT + 1))
 			log_error "Backend failed with exit code $EXIT_CODE (attempt $RESTART_COUNT/$MAX_RESTARTS)"
 			
-			# Show recent logs for debugging
+			# Show backend logs for debugging
+			if [ -f "$BACKEND_LOG" ]; then
+				log_info "Recent backend logs:"
+				tail -20 "$BACKEND_LOG" 2>/dev/null || true
+			fi
+			
+			# Show recent manager logs for debugging
 			if [ -f "/data/logs/manager.log" ]; then
 				log_info "Recent manager logs:"
 				tail -10 /data/logs/manager.log 2>/dev/null || true
@@ -90,15 +144,21 @@ else
 				ldd $(which node) 2>&1 || true
 			elif [ $EXIT_CODE -eq 139 ]; then
 				log_error "Exit code 139: Segmentation fault"
+				log_info "Checking for core dumps:"
+				find /tmp -name "core*" -ls 2>/dev/null || true
+			elif [ $EXIT_CODE -eq 1 ]; then
+				log_error "Exit code 1: General error - check logs above"
 			fi
 			
 			if [ $RESTART_COUNT -ge $MAX_RESTARTS ]; then
 				log_error "Maximum restart attempts reached, giving up"
+				log_error "Final backend log contents:"
+				cat "$BACKEND_LOG" 2>/dev/null || true
 				exit 1
 			fi
 			
-			log_info "Waiting 10 seconds before restart..."
-			sleep 10
+			log_info "Waiting 5 seconds before restart..."
+			sleep 5
 		fi
 	done
 fi

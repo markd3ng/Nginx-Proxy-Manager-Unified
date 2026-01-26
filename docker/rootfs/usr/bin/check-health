@@ -3,25 +3,54 @@
 # Enhanced health check with Alpine-specific debugging
 set -e
 
+# Enhanced logging function
+log_health() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] HEALTH: $1"
+}
+
+log_health "Starting health check..."
+
 # First check if backend process is running
 if ! pgrep -f "node.*index.js" >/dev/null 2>&1; then
-    echo "BACKEND PROCESS NOT RUNNING"
+    log_health "BACKEND PROCESS NOT RUNNING"
+    log_health "Process list:"
+    ps aux | grep -E "(node|npm)" || true
     exit 1
 fi
 
-# Check if backend is responding internally
+log_health "Backend process is running"
+
+# Check if backend is responding internally on port 3000
+log_health "Checking backend API on port 3000..."
 if ! curl -sf http://127.0.0.1:3000/api/ -o /dev/null --max-time 3 2>/dev/null; then
-    echo "BACKEND API NOT RESPONDING"
+    log_health "BACKEND API NOT RESPONDING on port 3000"
+    log_health "Checking if port 3000 is listening:"
+    netstat -tlnp | grep :3000 || ss -tlnp | grep :3000 || true
+    log_health "Checking backend logs:"
+    tail -10 /data/logs/backend.log 2>/dev/null || true
     exit 1
 fi
 
-# Check main API endpoint
-OK=$(curl --silent --max-time 5 http://127.0.0.1:81/api/ 2>/dev/null | jq --raw-output '.status' 2>/dev/null || echo "ERROR")
+log_health "Backend API responding on port 3000"
+
+# Check main API endpoint through nginx
+log_health "Checking main API endpoint on port 81..."
+API_RESPONSE=$(curl --silent --max-time 5 http://127.0.0.1:81/api/ 2>/dev/null || echo "ERROR")
+OK=$(echo "$API_RESPONSE" | jq --raw-output '.status' 2>/dev/null || echo "ERROR")
 
 if [ "$OK" == "OK" ]; then
+	log_health "Health check PASSED"
 	echo "OK"
 	exit 0
 else
+	log_health "NOT OK - API Status: $OK"
+	log_health "Full API Response: $API_RESPONSE"
+	log_health "Checking nginx status:"
+	nginx -t 2>&1 || true
+	log_health "Checking nginx process:"
+	pgrep nginx || true
+	log_health "Checking port 81 listening:"
+	netstat -tlnp | grep :81 || ss -tlnp | grep :81 || true
 	echo "NOT OK - API Status: $OK"
 	exit 1
 fi
