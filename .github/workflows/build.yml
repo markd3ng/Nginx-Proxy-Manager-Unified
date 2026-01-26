@@ -187,7 +187,7 @@ jobs:
       - name: Create manifest
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          BRANCH="${{ github.ref_name }}"
           
           TAG_FLAGS=""
           for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
@@ -195,8 +195,8 @@ jobs:
           done
           
           docker buildx imagetools create $TAG_FLAGS \
-            ${IMAGE}:${VERSION}-alpine-amd64 \
-            ${IMAGE}:${VERSION}-alpine-arm64
+            ${IMAGE}:${BRANCH}-alpine-amd64 \
+            ${IMAGE}:${BRANCH}-alpine-arm64
 
   merge-debian:
     name: Create Debian Multi-arch Manifest (Rollback)
@@ -226,7 +226,7 @@ jobs:
       - name: Create manifest
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          BRANCH="${{ github.ref_name }}"
           
           TAG_FLAGS=""
           for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
@@ -234,8 +234,8 @@ jobs:
           done
           
           docker buildx imagetools create $TAG_FLAGS \
-            ${IMAGE}:${VERSION}-debian-amd64 \
-            ${IMAGE}:${VERSION}-debian-arm64
+            ${IMAGE}:${BRANCH}-debian-amd64 \
+            ${IMAGE}:${BRANCH}-debian-arm64
 
   merge:
     name: Create Default Multi-arch Manifest (Alpine)
@@ -265,7 +265,7 @@ jobs:
       - name: Create manifest
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          BRANCH="${{ github.ref_name }}"
           
           TAG_FLAGS=""
           for tag in $(echo "${{ steps.meta.outputs.tags }}" | tr '\n' ' '); do
@@ -273,8 +273,8 @@ jobs:
           done
           
           docker buildx imagetools create $TAG_FLAGS \
-            ${IMAGE}:${VERSION}-alpine-amd64 \
-            ${IMAGE}:${VERSION}-alpine-arm64
+            ${IMAGE}:${BRANCH}-alpine-amd64 \
+            ${IMAGE}:${BRANCH}-alpine-arm64
 
   test-alpine:
     name: Integration Test (Alpine)
