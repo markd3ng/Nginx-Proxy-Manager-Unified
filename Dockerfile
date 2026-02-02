@@ -9,7 +9,7 @@
 #############
 # Stage 0: NPM Source (拉取官方最新代码)
 #############
-FROM alpine:3.19 AS npm-source
+FROM alpine:3.23 AS npm-source
 
 ARG NPM_VERSION=v2.13.6
 
@@ -69,7 +69,7 @@ RUN yarn locale-compile && yarn build
 #############
 # Stage 3: Certbot Builder (Python venv)
 #############
-FROM alpine:3.19 AS certbot-builder
+FROM alpine:3.23 AS certbot-builder
 
 RUN apk add --no-cache \
     ca-certificates \
@@ -105,7 +105,7 @@ RUN curl -L 'https://bootstrap.pypa.io/get-pip.py' | python3 \
 #############
 # Stage 4: Nginx Downloader
 #############
-FROM alpine:3.19 AS nginx-downloader
+FROM alpine:3.23 AS nginx-downloader
 
 ARG TARGETARCH
 ARG NGINX_VERSION
@@ -131,7 +131,7 @@ FROM nginxproxymanager/testca AS testca
 #############
 # Final Stage: Production Image
 #############
-FROM alpine:3.19 AS final
+FROM alpine:3.23 AS final
 
 LABEL maintainer="Mark Deng"
 
